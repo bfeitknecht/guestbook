@@ -21,7 +21,7 @@ fmt *flags:
 
 # Check the types
 lint: _deps
-    ./node_modules/.bin/tsc
+    bun run tsc
 
 # Run the tests
 test: _deps
