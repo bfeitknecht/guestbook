@@ -56,6 +56,7 @@ test("bad input is refused with a reason", async () => {
     { name: "x", message: "m", url: "javascript:alert(1)" },
     { name: "x", message: "m", height: 5000 },
     { name: "x", message: 7 },
+    { name: "x", message: "m", color: "red;}" },
   ]) {
     const res = await post(bad);
     expect(res.status).toBe(400);
@@ -270,4 +271,13 @@ test("the activity shows lanes, replies and full RFC 3339 times", async () => {
   expect(page).not.toContain("<i>two</i>");
   const short = await (await get("/activity?last=1", BROWSER)).text();
   expect(short.match(/class="lane"/g)).toHaveLength(1);
+});
+
+test("an entry picks its colour, and its page knows it", async () => {
+  await post({ name: "a", message: "m", html: "<p>m", color: "#0000FF" });
+  await post({ name: "a", message: "m" });
+  expect(store.get(1)!.color).toBe("#0000ff");
+  expect(await (await get("/entries/1", BROWSER)).text()).toContain('style="--c:#0000ff;--ink:#ffffff"');
+  expect(await (await get("/entries/1/raw")).text()).toContain(":root{--c:#0000ff;--ink:#ffffff}");
+  expect(store.get(2)!.color).toBeNull();
 });

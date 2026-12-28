@@ -8,6 +8,7 @@ const safe = (text) => text.replace(/[&<>]/g, (c) => `&#${c.charCodeAt(0)};`);
 function show() {
   preview.hidden = !html.value.trim();
   preview.height = height.value;
+  preview.style.background = form.elements.color.value || "#fff";
   preview.srcdoc = `<!doctype html><base target="_blank"><style>body{margin:8px;font:16px/1.35 "Times New Roman",Times,serif}</style><body>${html.value}`;
 }
 
@@ -27,7 +28,7 @@ starters.hidden = false;
 
 let timer;
 form.addEventListener("input", (event) => {
-  if (event.target !== html && event.target !== height) return;
+  if (![html, height].includes(event.target) && event.target.name !== "color") return;
   clearTimeout(timer);
   timer = setTimeout(show, 300);
 });

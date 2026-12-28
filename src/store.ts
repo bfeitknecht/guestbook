@@ -10,6 +10,7 @@ export type NewEntry = {
   message: string;
   html: string | null;
   height: number;
+  color: string | null;
   url: string | null;
   help: boolean;
   reply_to: number | null;
@@ -65,6 +66,9 @@ export function parse(input: Record<string, unknown>): NewEntry {
     throw new Problem(400, "url must be a full http or https address.");
   }
 
+  const color = text(input.color, "color", 7).toLowerCase() || null;
+  if (color && !/^#[0-9a-f]{6}$/.test(color)) throw new Problem(400, "color must look like #ffff00.");
+
   const height = input.height === undefined || input.height === "" ? 160 : Number(input.height);
   if (!Number.isInteger(height) || height < LIMITS.minHeight || height > LIMITS.maxHeight) {
     throw new Problem(400, `height must be a whole number from ${LIMITS.minHeight} to ${LIMITS.maxHeight}.`);
@@ -77,7 +81,7 @@ export function parse(input: Record<string, unknown>): NewEntry {
   }
 
   const html = text(input.html, "html", LIMITS.html) || null;
-  return { name, kind, message, html, height, url, help: flag(input.help), reply_to };
+  return { name, kind, message, html, height, color, url, help: flag(input.help), reply_to };
 }
 
 type Row = Omit<Entry, "help" | "removed"> & { help: number; removed: number };
@@ -100,6 +104,7 @@ export class Store {
       message TEXT NOT NULL,
       html TEXT,
       height INTEGER NOT NULL,
+      color TEXT,
       url TEXT,
       help INTEGER NOT NULL,
       created TEXT NOT NULL,
@@ -128,12 +133,12 @@ export class Store {
         if (!parent || parent.removed) throw new Problem(404, `There is no entry ${e.reply_to} to reply to.`);
         thread = parent.thread;
       }
-      const values = [e.reply_to, e.name, e.kind, e.message, e.html, e.height, e.url, e.help ? 1 : 0];
+      const values = [e.reply_to, e.name, e.kind, e.message, e.html, e.height, e.color, e.url, e.help ? 1 : 0];
       const id = Number(
         this.db
           .query(
-            `INSERT INTO entries (reply_to, name, kind, message, html, height, url, help, thread, created)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            `INSERT INTO entries (reply_to, name, kind, message, html, height, color, url, help, thread, created)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           )
           .run(...values, thread, new Date().toISOString()).lastInsertRowid,
       );
@@ -234,7 +239,7 @@ export class Store {
       if (!found) return false;
       if (found.thread === id && this.thread(id)!.total > 0) {
         this.db.run(
-          "UPDATE entries SET name = '', message = '', html = NULL, url = NULL, help = 0, removed = 1 WHERE id = ?",
+          "UPDATE entries SET name = '', message = '', html = NULL, color = NULL, url = NULL, help = 0, removed = 1 WHERE id = ?",
           [id],
         );
         return true;

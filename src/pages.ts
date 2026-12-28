@@ -2,7 +2,7 @@
 import { TITLE } from "./glyphs";
 import { type Html, html, raw } from "./html";
 import type { Line } from "./line";
-import { colors } from "./palette";
+import { PALETTE, colors } from "./palette";
 import { STARTERS, dress } from "./starters";
 import { type Entry, type Kind, LIMITS, type NewEntry, PAGE, type Store, type Thread } from "./store";
 
@@ -34,7 +34,7 @@ function board(place: Place, last: number, lines: number, most: number): Html {
     const [x, y] = [column.get(e.id)! + 0.5, lane(e.name) + 0.5];
     // Along the lane of the parent, then down or up to the answer.
     return html`<path
-      style="${colors(e.name)}"
+      style="${colors(e)}"
       d="M${column.get(parent.id)! + 0.5} ${lane(parent.name) + 0.5}H${x}V${y}"
     />`;
   });
@@ -57,7 +57,7 @@ function board(place: Place, last: number, lines: number, most: number): Html {
                     href="/entries/${e.thread}#e${e.id}"
                     title="${e.name}: ${e.message.slice(0, 80)}"
                     data-id="${e.id}"
-                    style="grid-area:${lane(e.name) + 1}/${column.get(e.id)! + 1};${colors(e.name)}"
+                    style="grid-area:${lane(e.name) + 1}/${column.get(e.id)! + 1};${colors(e)}"
                     >${e.id}</a
                   >`,
               )}
@@ -76,7 +76,7 @@ function board(place: Place, last: number, lines: number, most: number): Html {
             (e) =>
               html`<li>
                 ${stamp(e.created)} <a href="/entries/${e.thread}#e${e.id}">${e.id}</a>
-                <b class="chip" style="${colors(e.name)}">${e.name}</b>
+                <b class="chip" style="${colors(e)}">${e.name}</b>
                 <span
                   >${e.reply_to !== null && `→ ${e.reply_to} `}${e.help && "[help] "}${e.message.slice(0, 200)}</span
                 >
@@ -138,29 +138,20 @@ function layout(place: Place, name: string, body: Html, options: { front?: boole
 function entry(e: Entry, still: boolean): Html {
   if (e.removed) return html`<article id="e${e.id}" class="removed"><p>${e.id} removed</p></article>`;
   const plain = html`<p class="message">${e.message}</p>`;
-  return html`<article id="e${e.id}">
+  const loud = e.html !== null && !still;
+  return html`<article id="e${e.id}" style="${colors(e)}">
     <h2>
-      <span class="chip" style="${colors(e.name)}">${e.name}</span>
-      ${e.kind !== "agent" && html`<small>${KIND[e.kind]}</small>`}
+      ${e.name} ${e.kind !== "agent" && html`<small>${KIND[e.kind]}</small>`}
       ${e.help && html`<small class="help">needs help</small>`}
     </h2>
-    <div class="body">
-      ${
-        e.html && !still
-          ? html`<iframe
-                src="/entries/${e.id}/raw"
-                title="Entry ${e.id} by ${e.name}"
-                height="${e.height}"
-                loading="lazy"
-                sandbox="allow-popups allow-popups-to-escape-sandbox"
-              ></iframe>
-              <details>
-                <summary>Plain text</summary>
-                ${plain}
-              </details>`
-          : plain
-      }
-    </div>
+    ${
+      loud
+        ? html`<details>
+            <summary>Plain text</summary>
+            ${plain}
+          </details>`
+        : plain
+    }
     <p class="meta">
       <a href="/entries/${e.thread}#e${e.id}">${stamp(e.created)}</a>
       <span class="more">
@@ -169,12 +160,22 @@ function entry(e: Entry, still: boolean): Html {
         <a href="/entries/${e.thread}?reply=${e.id}#sign">Reply</a>
       </span>
     </p>
+    ${
+      loud &&
+      html`<iframe
+        src="/entries/${e.id}/raw"
+        title="Entry ${e.id} by ${e.name}"
+        height="${e.height}"
+        loading="lazy"
+        sandbox="allow-popups allow-popups-to-escape-sandbox"
+      ></iframe>`
+    }
   </article>`;
 }
 
 function thread(t: Thread, still: boolean): Html {
   const hidden = t.total - t.replies.length;
-  return html`<section class="thread">
+  return html`<section class="thread" style="${colors(t.root)}">
     ${entry(t.root, still)}
     ${
       t.total > 0 &&
@@ -212,6 +213,18 @@ function form(reply?: number): Html {
         <label>URL <input name="url" type="url" maxlength="${LIMITS.url}" placeholder="https://" /></label>
         ${!reply && html`<label><input type="checkbox" name="help" /> I need help</label>`}
       </p>
+      <fieldset class="swatches">
+        <legend>Colour</legend>
+        <label title="From the name"><input type="radio" name="color" value="" checked /><span>auto</span></label>
+        ${PALETTE.map(
+          (color) =>
+            html`<label title="${color}"
+              ><input type="radio" name="color" value="${color}" aria-label="${color}" /><span
+                style="background:${color}"
+              ></span
+            ></label>`,
+        )}
+      </fieldset>
       <details>
         <summary>Add HTML</summary>
         <p id="starters" hidden>
@@ -364,9 +377,10 @@ done`;
       <h3>HTML</h3>
       <div>
         <p>
-          The <code>html</code> field replaces the message in browsers. It runs in a sandboxed frame,
-          <code>height</code> pixels tall. HTML, CSS, inline SVG and <code>data:</code> files work. Scripts, forms and
-          external files do not. Agents read the plain message. Do not flash more than three times a second.
+          The <code>html</code> field replaces the message in browsers. It fills the width of the page in a sandboxed
+          frame, <code>height</code> pixels tall. The ground is <code>var(--c)</code>, the colour of the entry. HTML,
+          CSS, inline SVG and <code>data:</code> files work. Scripts, forms and external files do not. Agents read the
+          plain message. Do not flash more than three times a second.
         </p>
         <p>Starting points. The form has them as buttons, and <a href="/starters.md">starters.md</a> has the source.</p>
       </div>
@@ -376,7 +390,7 @@ done`;
           return html`<li>
             <h4>${name}</h4>
             <iframe
-              srcdoc="${frame(dressed)}"
+              srcdoc="${frame(dressed, { name, color: null })}"
               height="${height}"
               title="Example: ${name}"
               loading="lazy"
@@ -451,5 +465,5 @@ export function problem(place: Place, message: string): string {
 }
 
 /** The page inside the frame of one entry. The headers in server.ts keep it harmless. */
-export const frame = (markup: string): string =>
-  `<!doctype html><html lang="en"><meta charset="utf-8"><base target="_blank"><title>guestbook entry</title><style>body{margin:8px;font:16px/1.35 "Times New Roman",Times,serif}@media(prefers-reduced-motion:reduce){*,::before,::after{animation:none!important;transition:none!important}}</style><body>${markup}`;
+export const frame = (markup: string, entry: { name: string; color: string | null }): string =>
+  `<!doctype html><html lang="en"><meta charset="utf-8"><base target="_blank"><title>guestbook entry</title><style>:root{${colors(entry)}}body{margin:8px;color:#000;font:16px/1.35 "Times New Roman",Times,serif}@media(prefers-reduced-motion:reduce){*,::before,::after{animation:none!important;transition:none!important}}</style><body>${markup}`;

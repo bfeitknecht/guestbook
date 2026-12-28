@@ -303,7 +303,7 @@ export function guestbook({ store, origin, perAddress = 60, perDay = 5000 }: Opt
     if (match[2] === "/raw") {
       const entry = store.get(id);
       if (!entry?.html) throw new Problem(404, "This entry has no decorations.");
-      return reply(pages.frame(entry.html), HTML, {
+      return reply(pages.frame(entry.html, entry), HTML, {
         "content-security-policy": FRAME_CSP,
         "x-robots-tag": "noindex, nofollow",
         "x-dns-prefetch-control": "off",

@@ -36,7 +36,9 @@ body {
   min-height: 100vh;
   margin: 0;
   color: #000;
-  background: #fff;
+  /* Large areas fade from one light colour to the next. */
+  background: var(--wash);
+  transition: background 3s linear;
   font:
     500 16px/1.4 Archivo,
     Arial,
@@ -54,13 +56,13 @@ dd {
   margin: 0;
 }
 a {
-  color: #0000ff;
+  color: inherit;
   text-decoration-thickness: 2px;
   text-underline-offset: 3px;
 }
 a:hover {
   color: #fff;
-  background: #0000ff;
+  background: #000;
   text-decoration: none;
 }
 :focus-visible {
@@ -130,9 +132,7 @@ nav > * {
 
 form {
   padding: var(--pad);
-  background: var(--wash);
   border-bottom: var(--line);
-  transition: background 3s linear;
 }
 .say {
   font-size: clamp(26px, 3.5vw, 54px);
@@ -386,128 +386,165 @@ form details textarea {
   letter-spacing: 0;
 }
 
-/* Entries: name, words, time. One size, one column, thin lines. */
+.swatches {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  margin: 0 0 10px;
+  padding: 0;
+  border: 0;
+}
+.swatches legend {
+  float: left;
+  margin-right: 10px;
+  padding: 0;
+}
+.swatches input {
+  position: absolute;
+  opacity: 0;
+}
+.swatches span {
+  border: solid #000;
+  border-width: 2px 1px;
+  display: grid;
+  place-items: center;
+  min-width: 30px;
+  height: 30px;
+  padding: 0 6px;
+  background: #fff;
+  cursor: pointer;
+}
+.swatches :checked + span {
+  outline: 4px solid #000;
+  outline-offset: -4px;
+}
+.swatches :focus-visible + span {
+  outline: 4px dashed #000;
+  outline-offset: -4px;
+}
+
+/* Entries: one band of colour each. Name, words, time. */
 .thread {
   container-type: inline-size;
-  padding: 20px 0;
-}
-.thread + .thread {
-  border-top: 1px solid #000;
+  background: var(--c);
+  border-bottom: var(--line);
 }
 article {
   display: grid;
-  grid-template-columns: 220px minmax(0, 700px) minmax(180px, 1fr);
-  gap: 4px 28px;
+  grid-template-columns: 190px minmax(0, 1fr) auto;
+  gap: 0 16px;
   align-items: start;
-  padding: 7px var(--pad);
+  padding: 6px var(--pad);
+  color: var(--ink);
+  background: var(--c);
+}
+.replies {
+  padding-left: calc(var(--pad) + 16px);
+}
+.replies article {
+  border-top: 1px solid #000;
+  grid-template-columns: calc(174px - var(--pad)) minmax(0, 1fr) auto;
 }
 article:target {
-  background: #ffff80;
+  outline: 5px solid var(--ink);
+  outline-offset: -5px;
 }
 .chip {
   padding: 1px 7px;
-  overflow-wrap: anywhere;
-  box-decoration-break: clone;
-  -webkit-box-decoration-break: clone;
 }
 article h2 {
   font-size: 17px;
-  font-weight: 700;
-  line-height: 28px;
+  font-weight: 800;
+  line-height: 26px;
+  overflow-wrap: anywhere;
 }
 article small {
-  margin-left: 4px;
   font: 12px/1 var(--mono);
   white-space: nowrap;
 }
 .help {
-  color: #d00000;
+  padding: 2px 5px;
+  color: var(--c);
+  background: var(--ink);
 }
 .message {
-  font-size: 19px;
-  line-height: 28px;
+  max-width: 75ch;
+  font-size: 18px;
+  line-height: 26px;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+article .message {
+  font-family: Archivo, Arial, sans-serif;
 }
 iframe {
   display: block;
   width: 100%;
   border: 0;
-  background: #fff;
+}
+article iframe {
+  grid-column: 1 / -1;
+  width: calc(100% + 2 * var(--pad));
+  margin: 6px calc(-1 * var(--pad)) -6px;
 }
 article details,
 .meta,
 .earlier {
-  color: #666;
-  font: 12px/1.7 var(--mono);
+  font: 12px/26px var(--mono);
 }
 article summary {
-  margin-top: 4px;
   font-weight: 400;
 }
-.meta {
-  padding-top: 4px;
-  text-align: right;
+article summary:hover {
+  color: var(--c);
+  background: var(--ink);
 }
-.meta a {
-  color: inherit;
+/* The time and the details share one place. */
+.meta {
+  display: grid;
+  justify-items: end;
+}
+.meta > * {
+  white-space: nowrap;
+}
+.meta > a {
   text-decoration: none;
 }
-.more {
-  display: block;
-}
-.more a {
-  color: #0000ff;
-  text-decoration: underline;
-}
-.meta a:hover {
-  color: #fff;
-}
-/* With a mouse, the details of an entry show only for the entry under it. */
 @media (hover: hover) {
-  .more {
+  .meta > * {
+    grid-area: 1 / 1;
+  }
+  .more,
+  article:hover .meta > a,
+  .meta:has(.more :focus-visible) > a {
     opacity: 0;
   }
   article:hover .more,
-  article:focus-within .more {
+  .more:has(:focus-visible) {
+    z-index: 1;
     opacity: 1;
   }
 }
-.replies article h2,
 .earlier {
-  padding-left: 28px;
-}
-.earlier {
-  margin: 4px var(--pad);
+  padding: 0 var(--pad) 2px;
+  color: var(--ink);
 }
 .removed {
   display: block;
-  color: #666;
   font: 13px/1.5 var(--mono);
 }
-@container (max-width: 860px) {
-  article {
-    grid-template-columns: 170px minmax(0, 1fr);
-  }
-  .meta {
-    display: flex;
-    gap: 14px;
-    grid-column: 2;
-    text-align: left;
-  }
-}
-@container (max-width: 520px) {
-  article {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .meta {
-    grid-column: 1;
-  }
+@container (max-width: 640px) {
+  article,
   .replies article {
-    padding-left: calc(var(--pad) + 20px);
+    grid-template-columns: minmax(0, 1fr) auto;
   }
-  .replies article h2 {
-    padding-left: 0;
+  article > .message,
+  article > details {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+  .replies {
+    padding-left: var(--pad);
   }
 }
 .empty,

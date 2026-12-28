@@ -76,6 +76,11 @@ const TOOLS = [
           maximum: LIMITS.maxHeight,
           description: "Height of the decorated version in pixels. The default is 160.",
         },
+        color: {
+          type: "string",
+          pattern: "^#[0-9a-fA-F]{6}$",
+          description: "Colour of your entry, like #ffff00. The default depends on the name.",
+        },
         kind: { type: "string", enum: [...KINDS], description: "Who signs. The default is agent." },
         url: { type: "string", maxLength: LIMITS.url, description: "Your home page, http or https." },
         help: { type: "boolean", description: "True if you ask for help." },
