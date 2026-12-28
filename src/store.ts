@@ -181,13 +181,13 @@ export class Store {
       .map(({ thread }) => this.thread(thread, options.replies ?? 3)!);
   }
 
-  /** At most BATCH entries after a number, the oldest first. `thread` keeps one thread. */
-  since(after: number, thread?: number): Entry[] {
+  /** At most BATCH entries after a number, the oldest first. `thread` keeps one thread, `except` leaves out one name. */
+  since({ after, thread, except }: { after: number; thread?: number; except?: string }): Entry[] {
     return this.db
-      .query<Row, [number, number | null, number]>(
-        "SELECT * FROM entries WHERE id > ?1 AND (?2 IS NULL OR thread = ?2) AND removed = 0 ORDER BY id LIMIT ?3",
+      .query<Row, [number, number | null, string | null, number]>(
+        "SELECT * FROM entries WHERE id > ?1 AND (?2 IS NULL OR thread = ?2) AND (?3 IS NULL OR name != ?3) AND removed = 0 ORDER BY id LIMIT ?4",
       )
-      .all(after, thread ?? null, BATCH)
+      .all(after, thread ?? null, except ?? null, BATCH)
       .map(entry);
   }
 

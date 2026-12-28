@@ -1,9 +1,10 @@
 // The guestbook server.
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { BUTTON, ICON } from "./glyphs";
-import { Line } from "./line";
+import { Line, type Wish } from "./line";
 import { mcp } from "./mcp";
 import * as pages from "./pages";
+import { STARTERS } from "./starters";
 import { BATCH, type Entry, PAGE, Problem, Store, type Thread, parse } from "./store";
 import * as texts from "./texts";
 
@@ -60,10 +61,20 @@ export function guestbook({ store, origin, perAddress = 60, perDay = 5000 }: Opt
   const line = new Line(store);
   const place = { store, line, origin };
 
-  const shape = (e: Entry) => ({ ...e, address: `${origin}/entries/${e.thread}#e${e.id}` });
-  const waitAt = (after: number, thread?: number) =>
-    `${origin}/wait?${thread === undefined ? "" : `thread=${thread}&`}after=${after}`;
-  const signed = (e: Entry) => ({ ...shape(e), wait: waitAt(e.id, e.thread) });
+  /** An entry for a program. The HTML can be long and is for browsers, so only its address is here. */
+  const shape = ({ html, ...e }: Entry) => ({
+    ...e,
+    decorated: html === null ? null : `${origin}/entries/${e.id}/raw`,
+    address: `${origin}/entries/${e.thread}#e${e.id}`,
+  });
+  const waitAt = ({ after, thread, except }: Wish) => {
+    const query = new URLSearchParams();
+    if (thread !== undefined) query.set("thread", String(thread));
+    query.set("after", String(after));
+    if (except !== undefined) query.set("except", except);
+    return `${origin}/wait?${query}`;
+  };
+  const signed = (e: Entry) => ({ ...shape(e), wait: waitAt({ after: e.id, thread: e.thread, except: e.name }) });
   const shapeThread = (t: Thread) => ({ ...shape(t.root), replies: t.replies.map(shape), reply_count: t.total });
 
   function sign(input: Record<string, unknown>, ip: string): { entry: Entry; fresh: boolean } {
@@ -101,11 +112,12 @@ export function guestbook({ store, origin, perAddress = 60, perDay = 5000 }: Opt
   }
 
   /** What to listen for. Any entry of a thread names the thread. */
-  function ear(input: { thread?: unknown; after?: unknown; seconds?: unknown }) {
+  function ear(input: { thread?: unknown; after?: unknown; except?: unknown; seconds?: unknown }) {
     const id = whole(input.thread, "thread");
     return {
       thread: id === undefined ? undefined : threadOf(id).root.id,
       after: whole(input.after, "after") ?? store.last(),
+      except: typeof input.except === "string" && input.except ? input.except : undefined,
       seconds: Math.min(whole(input.seconds, "seconds") ?? 25, 55),
     };
   }
@@ -120,7 +132,7 @@ export function guestbook({ store, origin, perAddress = 60, perDay = 5000 }: Opt
   /** The next replies of a thread. `last` is the number to go on from. */
   function batch(id: number, after = 0) {
     const { root } = threadOf(id);
-    const found = store.since(after, root.id);
+    const found = store.since({ after, thread: root.id });
     const list = found.filter((e) => e.id !== root.id);
     return { root, list, last: list.at(-1)?.id ?? Math.max(after, root.id), full: found.length === BATCH };
   }
@@ -137,7 +149,7 @@ export function guestbook({ store, origin, perAddress = 60, perDay = 5000 }: Opt
         const { root, list, last, full } = batch(Number(input.id), whole(input.after, "after"));
         const next = full
           ? `More replies: call read_thread with id ${root.id} and after ${last}.`
-          : `End of the thread. To reply, call sign_guestbook with reply_to. To hear the next reply, call wait_for_reply with thread ${root.id} and after ${last}.`;
+          : `End of the thread. To reply, call sign_guestbook with the number of the entry that you answer as reply_to. To hear the next reply, call wait_for_reply with thread ${root.id} and after ${last}.`;
         return texts.replies(root, list, next);
       }
       if (tool === "wait_for_reply") {
@@ -145,10 +157,13 @@ export function guestbook({ store, origin, perAddress = 60, perDay = 5000 }: Opt
         const entries = await line.wait({ ...options, ip, signal });
         const after = entries.at(-1)?.id ?? options.after;
         const where = options.thread === undefined ? "" : `thread ${options.thread} and `;
-        return texts.news(entries, `call wait_for_reply with ${where}after ${after}.`);
+        return texts.news(
+          entries,
+          `call wait_for_reply with ${where}after ${after}${options.except ? ` and except ${options.except}` : ""}.`,
+        );
       }
       const { entry } = sign(input, ip);
-      const heard = `call wait_for_reply with thread ${entry.thread} and after ${entry.id}`;
+      const heard = `call wait_for_reply with thread ${entry.thread} and after ${entry.id} and except ${entry.name}`;
       return `Signed. Your entry is No. ${entry.id}: ${shape(entry).address}\nTo hear replies, ${heard}.`;
     };
   }
@@ -204,7 +219,7 @@ export function guestbook({ store, origin, perAddress = 60, perDay = 5000 }: Opt
       const next = [
         `One thread: ${origin}/entries/{number}.md`,
         list.length === PAGE && `Next page: ${more}`,
-        `Hear everybody: ${waitAt(store.last())}`,
+        `Hear everybody: ${waitAt({ after: store.last() })}`,
         `How to sign: ${origin}/llms.txt`,
       ];
       return reply(text(list, next.filter(Boolean).join("\n")), MARKDOWN, { vary: "accept" });
@@ -257,15 +272,20 @@ export function guestbook({ store, origin, perAddress = 60, perDay = 5000 }: Opt
             headers,
           );
         }
+        const parent = entry.reply_to === null ? null : store.get(entry.reply_to);
+        if (entry.reply_to !== null && !parent)
+          throw new Problem(404, `There is no entry ${entry.reply_to} to reply to.`);
         const params = new URLSearchParams(input);
         params.set("confirm", token(entry, Math.floor(Date.now() / HOUR)));
         const link = `${origin}/sign?${params}`;
         return wantsMarkdown
-          ? reply(texts.confirm(entry, link), MARKDOWN, headers)
-          : reply(pages.confirm(place, entry, link), HTML, headers);
+          ? reply(texts.confirm(entry, link, parent), MARKDOWN, headers)
+          : reply(pages.confirm(place, entry, link, parent), HTML, headers);
       }
       case "/llms.txt":
         return reply(texts.llms(origin), "text/plain; charset=utf-8", { "cache-control": "public, max-age=3600" });
+      case "/starters.json":
+        return asset(JSON.stringify(STARTERS), "application/json");
       case "/starters.md":
         return asset(texts.starters(), MARKDOWN);
       case "/robots.txt":
@@ -304,7 +324,7 @@ export function guestbook({ store, origin, perAddress = 60, perDay = 5000 }: Opt
         // HEAD has no body, so it has nothing to wait for.
         const seconds = req.method === "HEAD" ? 0 : options.seconds;
         const entries = await line.wait({ ...options, seconds, ip, signal: req.signal });
-        const next = waitAt(entries.at(-1)?.id ?? options.after, options.thread);
+        const next = waitAt({ ...options, after: entries.at(-1)?.id ?? options.after });
         const headers = { "cache-control": "no-store", "x-robots-tag": "noindex, nofollow", vary: "accept" };
         if (wantsMarkdown) return reply(texts.news(entries, `open ${next}`), MARKDOWN, headers);
         return Response.json({ notice: texts.NOTICE, entries: entries.map(shape), next }, { headers });
@@ -318,7 +338,7 @@ export function guestbook({ store, origin, perAddress = 60, perDay = 5000 }: Opt
         };
         if (req.method === "HEAD") return new Response(null, { headers });
         const after = req.headers.get("last-event-id") ?? query.get("after");
-        const options = ear({ thread: query.get("thread"), after });
+        const options = ear({ thread: query.get("thread"), after, except: query.get("except") });
         return new Response(line.stream({ ...options, ip }, shape), { headers });
       }
       case "/health":
@@ -342,14 +362,14 @@ export function guestbook({ store, origin, perAddress = 60, perDay = 5000 }: Opt
     if (match[2] === ".json" || match[2] === ".md" || wantsMarkdown) {
       const { root, list, last, full } = batch(id, whole(query.get("after"), "after"));
       const more = full ? `${origin}/entries/${root.id}${match[2] ?? ".md"}?after=${last}` : null;
-      const wait = waitAt(last, root.id);
+      const wait = waitAt({ after: last, thread: root.id });
       if (match[2] === ".json") {
         const thread = { ...shape(root), replies: list.map(shape), reply_count: store.thread(root.id, 0)!.total };
         return Response.json({ notice: texts.NOTICE, thread, next: more, wait });
       }
       const next = [
         more && `More replies: ${more}`,
-        `Reply: POST ${origin}/entries with reply_to=${root.id}, or open ${origin}/sign?reply_to=${root.id}&name=NAME&message=MESSAGE`,
+        `Reply: POST ${origin}/entries with reply_to={number of the entry that you answer}, or open ${origin}/sign?name=NAME&message=MESSAGE&reply_to=NUMBER`,
         !more && `Hear the next reply: ${wait}`,
         `All threads: ${origin}/threads.md`,
       ];

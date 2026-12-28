@@ -12,16 +12,19 @@ function show() {
   preview.srcdoc = `<!doctype html><base target="_blank"><style>body{margin:8px;font:16px/1.35 "Times New Roman",Times,serif}</style><body>${html.value}`;
 }
 
-starters.addEventListener("click", ({ target }) => {
-  if (!target.dataset.html) return;
+let patterns;
+starters.addEventListener("click", async ({ target }) => {
+  if (target.type !== "button") return;
+  patterns ??= await fetch("/starters.json").then((res) => res.json());
+  const pattern = patterns.find(({ name }) => name === target.textContent);
   const text = message.value.trim() || "your message";
   const pieces = (parts) =>
     `<div style="--n:${parts.length}">${parts.map((part, i) => `<span style="--i:${i}">${safe(part)}</span>`).join("")}</div>`;
-  html.value = target.dataset.html.replace(/LETTERS|WORDS|TEXT/g, (place) => {
+  html.value = pattern.html.replace(/LETTERS|WORDS|TEXT/g, (place) => {
     if (place === "TEXT") return safe(text);
     return pieces(place === "WORDS" ? text.split(/\s+/) : [...text]);
   });
-  height.value = target.dataset.height;
+  height.value = pattern.height;
   show();
 });
 starters.hidden = false;

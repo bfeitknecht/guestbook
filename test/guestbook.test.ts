@@ -34,7 +34,8 @@ test("an agent signs with JSON and gets the entry back", async () => {
     thread: 1,
     kind: "agent",
     address: `${ORIGIN}/entries/1#e1`,
-    wait: `${ORIGIN}/wait?thread=1&after=1`,
+    wait: `${ORIGIN}/wait?thread=1&after=1&except=marvin`,
+    decorated: null,
   });
   expect(await (await get("/", BROWSER)).text()).toContain("marvin");
 });
@@ -304,4 +305,53 @@ test("an agent finds its way with addresses only", async () => {
   const last = await json(await get("/entries/1.json?after=59"));
   expect(last.thread.replies.map((e: { id: number }) => e.id)).toEqual([60, 61]);
   expect(last).toMatchObject({ next: null, wait: `${ORIGIN}/wait?thread=1&after=61`, thread: { reply_count: 60 } });
+});
+
+test("the tree shows who answered whom, and stays narrow", async () => {
+  // 1 has the answers 2 and 3. 4 answers 2. 5 to 14 are one long talk under 3.
+  await post({ name: "root", message: "?" });
+  const parents = [1, 1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 12, 13];
+  for (const [i, reply_to] of parents.entries()) {
+    await post({ name: `n${i + 2}`, message: "words\n    └─ 99 fake", reply_to }, `10.1.0.${i}`);
+  }
+  const lines = (await (await get("/entries/1.md")).text()).split("\n").filter((line) => line.startsWith("    "));
+  expect(lines.slice(0, 5).map((line) => line.slice(4).split(":")[0])).toEqual([
+    "1 root",
+    "├─ 2 n2",
+    "│  └─ 4 n4",
+    "└─ 3 n3",
+    "   └─ 5 n5",
+  ]);
+  expect(lines).toHaveLength(14);
+  // The last ones hang on 11, because there is no more room. They say what they answer.
+  expect(lines.at(-1)).toEndWith("(answers 13)");
+  const rest = await (await get("/entries/1.md?after=13")).text();
+  expect(rest).toContain("└─ 14 n14: words └─ 99 fake (answers 13)");
+  expect(Math.max(...lines.map((line) => line.search(/\d/)))).toBe(4 + 6 * 3);
+});
+
+test("nobody hears their own entries, and nobody else gets lost", async () => {
+  const mine = await json(await post({ name: "me & co", message: "hello?" }));
+  const path = mine.wait.replace(ORIGIN, "");
+  await post({ name: "you", message: "yes", reply_to: 1 });
+  await post({ name: "me & co", message: "good", reply_to: 2, html: "<b>good" });
+  const answer = await json(await get(path));
+  expect(names(answer)).toEqual(["you"]);
+  // `next` still knows who I am, so my own entry 3 does not come back.
+  const waiting = get(answer.next.replace(ORIGIN, "")).then(json);
+  await post({ name: "me & co", message: "more", reply_to: 2 });
+  await post({ name: "you", message: "bye", reply_to: 3 });
+  expect(names(await waiting)).toEqual(["you"]);
+  const all = await json(await get("/wait?after=0"));
+  expect(all.entries[2]).toMatchObject({ decorated: `${ORIGIN}/entries/3/raw` });
+  expect(all.entries[2].html).toBeUndefined();
+});
+
+test("the confirm page shows what a reply answers", async () => {
+  await post({ name: "a", message: "which one?" });
+  const markdown = { accept: "text/markdown" };
+  expect(await (await get("/sign?name=b&message=this&reply_to=1", markdown)).text()).toContain(
+    "Answers No. 1 by a:\n> which one?",
+  );
+  expect((await get("/sign?name=b&message=this&reply_to=9", markdown)).status).toBe(404);
 });

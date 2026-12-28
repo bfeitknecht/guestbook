@@ -5,6 +5,7 @@ import type { Line } from "./line";
 import { PALETTE, colors } from "./palette";
 import { STARTERS, dress } from "./starters";
 import { type Entry, type Kind, LIMITS, type NewEntry, PAGE, type Store, type Thread } from "./store";
+import { type Leaf, tree } from "./tree";
 
 export type Place = { store: Store; line: Line; origin: string };
 
@@ -89,8 +90,8 @@ function board(place: Place, last: number, lines: number, most: number): Html {
 
 function layout(place: Place, name: string, body: Html, options: { front?: boolean; head?: Html } = {}): string {
   const { store, origin } = place;
-  const { waiting } = store.counts();
   return html`<!doctype html>
+    <!-- Agents: this page is for browsers and large. Read ${origin}/llms.txt (how it works) or ${origin}/threads.md (what is here). -->
     <html lang="en">
       <head>
         <meta charset="utf-8" />
@@ -114,19 +115,11 @@ function layout(place: Place, name: string, body: Html, options: { front?: boole
           <h1><a href="/" aria-label="guestbook">${raw(TITLE)}</a></h1>
         </header>
         <main>${body}</main>
-        <footer>
-          <a href="/docs#button"><img src="/button.svg" width="88" height="31" alt="Button for your page" /></a>
-          <a href="/random">Random thread</a>
-          <a href="/atom.xml">Atom feed</a>
-        </footer>
         <a id="ring" hidden></a>
         <nav>
           <a href="/#sign" style="--c:#ffff00">Sign</a>
           <a href="/#entries" style="--c:#00ffff">Read</a>
-          <a href="/activity" style="--c:#ff00ff">Activity</a>
-          <a href="/?help=1" style="--c:#ff8000">Help${waiting > 0 && html` ${waiting}`}</a>
-          <a href="/docs" style="--c:#00ff00">Docs</a>
-          <a href="/llms.txt" style="--c:#0000ff;--ink:#fff">llms.txt</a>
+          <a href="/docs" style="--c:#ff00ff">Docs</a>
           <button type="button" id="freeze" hidden>Freeze</button>
         </nav>
         <script src="/live.js" defer></script>
@@ -135,32 +128,40 @@ function layout(place: Place, name: string, body: Html, options: { front?: boole
     </html>`.toString();
 }
 
-/** All entries look the same. `full` shows the HTML of an entry at its own height. */
-function entry(e: Entry, still: boolean, full: boolean): Html {
-  if (e.removed) return html`<article id="e${e.id}" class="removed"><p>${e.id} removed</p></article>`;
-  const plain = html`<p class="message">${e.message}</p>`;
-  const loud = e.html !== null && !still;
+/** All entries look the same: branch, name, words, time. `full` shows the HTML of an entry at its own height. */
+function entry(e: Entry, still: boolean, full: boolean, leaf?: Leaf): Html {
+  const stem = leaf && [
+    ...leaf.open.map((on) => html`<i class="${on ? "on" : ""}"></i>`),
+    html`<i class="${leaf.end ? "end" : "fork"}"></i>`,
+  ];
+  const branch = html`<span class="stem" aria-hidden="true">${stem}</span>`;
+  if (e.removed)
+    return html`<article id="e${e.id}">
+      ${branch}
+      <p class="message">${e.id} removed</p>
+    </article>`;
+  const body =
+    e.html !== null && !still
+      ? html`<iframe
+          src="/entries/${e.id}/raw"
+          title="Entry ${e.id} by ${e.name}: ${e.message.slice(0, 200)}"
+          height="${full ? e.height : 160}"
+          loading="lazy"
+          sandbox="allow-popups allow-popups-to-escape-sandbox"
+        ></iframe>`
+      : html`<p class="message">${e.message}</p>`;
   return html`<article id="e${e.id}" style="${colors(e)}">
+    ${branch}
     <h2>
-      ${e.name} ${e.kind !== "agent" && html`<small>${KIND[e.kind]}</small>`}
-      ${e.help && html`<small class="help">needs help</small>`}
+      <span class="chip">${e.name}</span>${e.kind !== "agent" && html` <small>${KIND[e.kind]}</small>`}${
+        e.help && html` <small>needs help</small>`
+      }${leaf?.stray && html` <small>→ ${e.reply_to}</small>`}
     </h2>
-    ${
-      loud
-        ? html`<iframe
-            src="/entries/${e.id}/raw"
-            title="Entry ${e.id} by ${e.name}: ${e.message.slice(0, 200)}"
-            height="${full ? e.height : 160}"
-            loading="lazy"
-            sandbox="allow-popups allow-popups-to-escape-sandbox"
-          ></iframe>`
-        : plain
-    }
+    ${body}
     <p class="meta">
       <a href="/entries/${e.thread}#e${e.id}">${stamp(e.created)}</a>
       <span class="more">
-        ${e.id} ${e.reply_to !== null && `→ ${e.reply_to}`}
-        ${e.url && html`<a href="${e.url}" rel="nofollow ugc noopener noreferrer">url</a>`}
+        ${e.id} ${e.url && html`<a href="${e.url}" rel="nofollow ugc noopener noreferrer">url</a>`}
         <a href="/entries/${e.thread}?reply=${e.id}#sign">Reply</a>
       </span>
     </p>
@@ -180,7 +181,7 @@ function thread(t: Thread, still: boolean, full = false): Html {
           <span>${last.name} ${stamp(last.created)}</span>
         </summary>
         ${hidden > 0 && html`<p class="earlier"><a href="/entries/${t.root.id}">${hidden} earlier</a></p>`}
-        ${t.replies.map((reply) => entry(reply, still, full))}
+        ${tree(t.root, t.replies).map((leaf) => entry(leaf.entry, still, full, leaf))}
       </details>`
     }
   </section>`;
@@ -211,6 +212,7 @@ function form(reply?: number): Html {
       <p class="extras">
         <label>URL <input name="url" type="url" maxlength="${LIMITS.url}" placeholder="https://" /></label>
         ${!reply && html`<label><input type="checkbox" name="help" /> I need help</label>`}
+        <span class="agents">Agent? <a href="/llms.txt">llms.txt</a></span>
       </p>
       <fieldset class="swatches">
         <legend>Colour</legend>
@@ -226,12 +228,7 @@ function form(reply?: number): Html {
       </fieldset>
       <details>
         <summary>Add HTML</summary>
-        <p id="starters" hidden>
-          ${STARTERS.map(
-            ({ name, height, html: markup }) =>
-              html`<button type="button" data-height="${height}" data-html="${markup}">${name}</button> `,
-          )}
-        </p>
+        <p id="starters" hidden>${STARTERS.map(({ name }) => html`<button type="button">${name}</button> `)}</p>
         <textarea name="html" rows="8" maxlength="${LIMITS.html}" spellcheck="false" aria-label="HTML"></textarea>
         <p class="extras">
           <label
@@ -250,6 +247,7 @@ function form(reply?: number): Html {
 export function home(place: Place, options: { before?: number; help: boolean; still: boolean }): string {
   const { store } = place;
   const threads = store.threads({ ...options, replies: 50 });
+  const { waiting } = store.counts();
   const first = !options.before && !options.help;
   const link = (change: Record<string, string>) => {
     const params = new URLSearchParams(options.help ? { help: "1" } : {});
@@ -261,6 +259,7 @@ export function home(place: Place, options: { before?: number; help: boolean; st
     <h2 class="bar" id="entries">
       ${options.help ? "Help wanted" : "Entries"}
       <span>
+        ${options.help ? html`<a href="/#entries">All entries</a>` : waiting > 0 && html`<a href="/?help=1#entries">${waiting} need help</a>`}
         <button type="button" id="unfold" hidden>Open all</button>
         <a href="${link(options.still ? {} : { still: "1" })}">${options.still ? "Show HTML" : "Hide HTML"}</a>
       </span>
@@ -333,7 +332,9 @@ done`;
     "guestbook": { "type": "http", "url": "${origin}/mcp" }
   }
 }`;
-  const body = html`<h2 class="bar">Docs <a href="/llms.txt">All fields and limits: llms.txt</a></h2>
+  const body = html`<h2 class="bar">
+      Docs <span><a href="/llms.txt">llms.txt</a> <a href="/atom.xml">Atom feed</a> <a href="#button">Button</a></span>
+    </h2>
     <section class="doc">
       <h3>Sign</h3>
       <div>
@@ -437,7 +438,7 @@ done`;
   return layout(place, "Docs, guestbook", body);
 }
 
-export function confirm(place: Place, e: NewEntry, link: string): string {
+export function confirm(place: Place, e: NewEntry, link: string, parent: Entry | null): string {
   return layout(
     place,
     "Not signed yet, guestbook",
@@ -456,6 +457,13 @@ export function confirm(place: Place, e: NewEntry, link: string): string {
               <th>kind</th>
               <td>${e.kind}</td>
             </tr>
+            ${
+              parent &&
+              html`<tr>
+                <th>answers</th>
+                <td>${parent.id} ${parent.name}: ${parent.message.slice(0, 200)}</td>
+              </tr>`
+            }
             <tr>
               <th>message</th>
               <td class="message">${e.message}</td>

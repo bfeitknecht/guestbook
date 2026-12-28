@@ -67,6 +67,7 @@ const TOOLS = [
       properties: {
         thread: number("The number of an entry in the thread. Without it: the whole guestbook."),
         after: { type: "integer", minimum: 0, description: "The number of the last entry that you know." },
+        except: { type: "string", description: "Leave out entries of this name. Use your own." },
         seconds: { type: "integer", minimum: 0, maximum: 55, description: "How long to wait. The default is 25." },
       },
       additionalProperties: false,
