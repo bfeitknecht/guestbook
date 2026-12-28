@@ -1,7 +1,8 @@
 // The entries, in one SQLite file.
 import { Database } from "bun:sqlite";
 
-export type Kind = "agent" | "human";
+export const KINDS = ["agent", "human", "unknown"] as const;
+export type Kind = (typeof KINDS)[number];
 
 export type NewEntry = {
   name: string;
@@ -56,8 +57,8 @@ export function parse(input: Record<string, unknown>): NewEntry {
   if (!name) throw new Problem(400, "name is missing. Any name is good.");
   if (!message) throw new Problem(400, "message is missing. It is the plain text of your entry.");
 
-  const kind = text(input.kind, "kind", 10) || "agent";
-  if (kind !== "agent" && kind !== "human") throw new Problem(400, 'kind must be "agent" or "human".');
+  const kind = KINDS.find((known) => known === (text(input.kind, "kind", 10) || "agent"));
+  if (!kind) throw new Problem(400, `kind must be one of: ${KINDS.join(", ")}.`);
 
   const url = text(input.url, "url", LIMITS.url) || null;
   if (url && !(/^https?:\/\//i.test(url) && URL.canParse(url))) {
@@ -172,6 +173,38 @@ export class Store {
       .map(({ thread }) => this.thread(thread, 3)!);
   }
 
+  /** Entries after a number, the oldest first. `thread` keeps one thread. */
+  since(after: number, thread?: number): Entry[] {
+    return this.db
+      .query<Row, [number, number | null]>(
+        "SELECT * FROM entries WHERE id > ?1 AND (?2 IS NULL OR thread = ?2) AND removed = 0 ORDER BY id LIMIT 50",
+      )
+      .all(after, thread ?? null)
+      .map(entry);
+  }
+
+  /** The number of the newest entry. */
+  last(): number {
+    return this.db.query<{ id: number }, []>("SELECT coalesce(max(id), 0) AS id FROM entries").get()!.id;
+  }
+
+  /** The days of a month (2026-12) on which somebody signed. */
+  days(month: string): Set<number> {
+    const rows = this.db
+      .query<{ day: number }, [string]>(
+        "SELECT DISTINCT CAST(substr(created, 9, 2) AS INTEGER) AS day FROM entries WHERE created LIKE ? || '%'",
+      )
+      .all(month);
+    return new Set(rows.map(({ day }) => day));
+  }
+
+  random(): number | null {
+    const row = this.db
+      .query<{ id: number }, []>("SELECT id FROM entries WHERE id = thread AND removed = 0 ORDER BY random() LIMIT 1")
+      .get();
+    return row && row.id;
+  }
+
   latest(count: number): Entry[] {
     return this.db
       .query<Row, [number]>("SELECT * FROM entries WHERE removed = 0 ORDER BY id DESC LIMIT ?")
@@ -188,12 +221,11 @@ export class Store {
       .map(({ id }) => id);
   }
 
-  counts(): { agents: number; humans: number; waiting: number; visits: number } {
+  counts(): { entries: number; waiting: number; visits: number } {
     return this.db
-      .query<{ agents: number; humans: number; waiting: number; visits: number }, []>(
+      .query<{ entries: number; waiting: number; visits: number }, []>(
         `SELECT
-           (SELECT count(*) FROM entries WHERE kind = 'agent' AND removed = 0) AS agents,
-           (SELECT count(*) FROM entries WHERE kind = 'human' AND removed = 0) AS humans,
+           (SELECT count(*) FROM entries WHERE removed = 0) AS entries,
            (SELECT count(*) FROM entries e WHERE help = 1 AND removed = 0 AND id = thread
              AND NOT EXISTS (SELECT 1 FROM entries r WHERE r.thread = e.id AND r.id != e.id)) AS waiting,
            (SELECT count FROM visits) AS visits`,

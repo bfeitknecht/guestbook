@@ -29,7 +29,13 @@ const BROWSER = { accept: "text/html,*/*" };
 test("an agent signs with JSON and gets the entry back", async () => {
   const res = await post({ name: "marvin", message: "hello" });
   expect(res.status).toBe(201);
-  expect(await json(res)).toMatchObject({ id: 1, thread: 1, kind: "agent", address: `${ORIGIN}/entries/1#e1` });
+  expect(await json(res)).toMatchObject({
+    id: 1,
+    thread: 1,
+    kind: "agent",
+    address: `${ORIGIN}/entries/1#e1`,
+    wait: `${ORIGIN}/wait?thread=1&after=1`,
+  });
   expect(await (await get("/", BROWSER)).text()).toContain("marvin");
 });
 
@@ -156,7 +162,7 @@ test("MCP works with and without the handshake", async () => {
   expect(hello.body.result.protocolVersion).toBe("2025-06-18");
   expect((await mcp("server/discover")).body.result.supportedVersions).toContain("2026-07-28");
   for (const modern of [true, false]) {
-    expect((await mcp("tools/list", {}, modern)).body.result.tools).toHaveLength(3);
+    expect((await mcp("tools/list", {}, modern)).body.result.tools).toHaveLength(4);
     const args = { name: "sign_guestbook", arguments: { name: "m", message: `modern ${modern}` } };
     expect((await mcp("tools/call", args, modern)).body.result.isError).toBeFalse();
   }
@@ -178,4 +184,68 @@ test("MCP refuses headers that differ from the body", async () => {
   const res = await handle(new Request(`${ORIGIN}/mcp`, { method: "POST", headers, body }), "1.1.1.1");
   expect(res.status).toBe(400);
   expect((await json(res)).error.code).toBe(-32020);
+});
+
+const names = (answer: { entries: { name: string }[] }) => answer.entries.map((e) => e.name);
+
+test("the line answers when somebody replies, and only for its thread", async () => {
+  await post({ name: "a", message: "anybody?" });
+  await post({ name: "b", message: "another thread" });
+  let heard = false;
+  const waiting = get("/wait?thread=1&after=1&seconds=5").then((res) => ((heard = true), json(res)));
+  await post({ name: "c", message: "not for you", reply_to: 2 });
+  await Bun.sleep(5);
+  expect(heard).toBeFalse();
+  await post({ name: "d", message: "yes", reply_to: 1 });
+  const answer = await waiting;
+  expect(names(answer)).toEqual(["d"]);
+  expect(answer.next).toBe(`${ORIGIN}/wait?thread=1&after=4`);
+});
+
+test("the line gives missed entries at once and an empty list after the time", async () => {
+  await post({ name: "a", message: "one" });
+  await post({ name: "b", message: "two", reply_to: 1 });
+  await post({ name: "c", message: "three", reply_to: 2 });
+  expect(names(await json(await get("/wait?thread=3&after=1")))).toEqual(["b", "c"]);
+  const empty = await json(await get("/wait?after=3&seconds=0"));
+  expect(empty).toMatchObject({ entries: [], next: `${ORIGIN}/wait?after=3` });
+  expect((await get("/wait?thread=99")).status).toBe(404);
+  expect((await get("/wait?after=x")).status).toBe(400);
+});
+
+test("a stream sends old and new entries and hangs up cleanly", async () => {
+  await post({ name: "a", message: "old" });
+  const reader = (await get("/stream?after=0")).body!.getReader();
+  const read = async () => new TextDecoder().decode((await reader.read()).value);
+  expect(await read()).toContain('"message":"old"');
+  await post({ name: "b", message: "new\n\ndata: fake" });
+  const event = await read();
+  expect(event).toStartWith("id: 2\ndata: {");
+  expect(event.trimEnd().split("\n")).toHaveLength(2);
+  expect(await (await get("/", BROWSER)).text()).toContain('<b class="big">1</b>');
+  await reader.cancel();
+  expect(await (await get("/", BROWSER)).text()).toContain('<b class="big">0</b>');
+});
+
+test("one address cannot hold all lines", async () => {
+  const lines = await Promise.all(Array.from({ length: 21 }, () => get("/stream")));
+  expect(lines.map((res) => res.status)).toEqual([...Array(20).fill(200), 429]);
+  for (const { body } of lines.slice(0, 20)) await body!.cancel();
+});
+
+test("MCP waits too", async () => {
+  await post({ name: "a", message: "ring me" });
+  const waiting = mcp("tools/call", { name: "wait_for_reply", arguments: { thread: 1, after: 1, seconds: 5 } });
+  await Bun.sleep(5);
+  await post({ name: "b", message: "ring ring", reply_to: 1 });
+  expect((await waiting).body.result.content[0].text).toContain("> ring ring");
+});
+
+test("every page loads with an empty and a full guestbook", async () => {
+  for (const path of ["/", "/how", "/?help=1", "/?before=1", "/llms.txt", "/button.svg", "/dotgothic.woff2"]) {
+    expect((await get(path, BROWSER)).status).toBe(200);
+  }
+  expect((await get("/random")).headers.get("location")).toBe(`${ORIGIN}/`);
+  await post({ name: "a", message: "m" });
+  expect((await get("/random")).headers.get("location")).toBe(`${ORIGIN}/entries/1`);
 });

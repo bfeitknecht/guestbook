@@ -1,5 +1,6 @@
 // The guestbook server.
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { Line } from "./line";
 import { mcp } from "./mcp";
 import * as pages from "./pages";
 import { BUTTON, ICON } from "./pixels";
@@ -21,7 +22,7 @@ const FRAME_CSP = [
 ].join("; ");
 const PAGE_CSP =
   // The preview frame inherits this policy: inline styles, data: images and fonts are for the preview.
-  "default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data:; font-src data:; frame-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
+  "default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; frame-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
 const COMMON = {
   "x-content-type-options": "nosniff",
   "referrer-policy": "no-referrer",
@@ -52,12 +53,17 @@ class Limit {
 
 export type Options = { store: Store; origin: string; perAddress?: number; perDay?: number };
 
-export function guestbook({ store, origin, perAddress = 20, perDay = 2000 }: Options) {
+export function guestbook({ store, origin, perAddress = 60, perDay = 5000 }: Options) {
   const address = new Limit(perAddress, 600_000);
   const everyone = new Limit(perDay, 24 * HOUR);
   const secret = randomBytes(32);
+  const line = new Line(store);
+  const place = { store, line, origin };
 
   const shape = (e: Entry) => ({ ...e, address: `${origin}/entries/${e.thread}#e${e.id}` });
+  const waitAt = (after: number, thread?: number) =>
+    `${origin}/wait?${thread === undefined ? "" : `thread=${thread}&`}after=${after}`;
+  const signed = (e: Entry) => ({ ...shape(e), wait: waitAt(e.id, e.thread) });
   const shapeThread = (t: Thread) => ({ ...shape(t.root), replies: t.replies.map(shape), reply_count: t.total });
 
   function sign(input: Record<string, unknown>, ip: string): { entry: Entry; fresh: boolean } {
@@ -66,7 +72,9 @@ export function guestbook({ store, origin, perAddress = 20, perDay = 2000 }: Opt
     if (same) return { entry: same, fresh: false };
     address.take(ip);
     everyone.take("all");
-    return { entry: store.add(entry), fresh: true };
+    const added = store.add(entry);
+    line.say(added);
+    return { entry: added, fresh: true };
   }
 
   /** The proof that somebody saw the confirm page for exactly this entry, in this hour or the last one. */
@@ -85,11 +93,21 @@ export function guestbook({ store, origin, perAddress = 20, perDay = 2000 }: Opt
     });
   }
 
-  function before(value: unknown): number | undefined {
+  function whole(value: unknown, field: string): number | undefined {
     if (value === undefined || value === null || value === "") return undefined;
     const id = Number(value);
-    if (!Number.isSafeInteger(id) || id < 1) throw new Problem(400, "before must be the number of an entry.");
+    if (!Number.isSafeInteger(id) || id < 0) throw new Problem(400, `${field} must be a whole number.`);
     return id;
+  }
+
+  /** What to listen for. Any entry of a thread names the thread. */
+  function ear(input: { thread?: unknown; after?: unknown; seconds?: unknown }) {
+    const id = whole(input.thread, "thread");
+    return {
+      thread: id === undefined ? undefined : threadOf(id).root.id,
+      after: whole(input.after, "after") ?? store.last(),
+      seconds: Math.min(whole(input.seconds, "seconds") ?? 25, 55),
+    };
   }
 
   /** The whole thread that holds this entry. */
@@ -99,14 +117,22 @@ export function guestbook({ store, origin, perAddress = 20, perDay = 2000 }: Opt
     return store.thread(entry.thread)!;
   }
 
-  function call(ip: string) {
-    return (tool: string, input: Record<string, unknown>): string => {
+  function call(ip: string, signal: AbortSignal) {
+    return async (tool: string, input: Record<string, unknown>): Promise<string> => {
       if (tool === "read_guestbook") {
-        return texts.threads(store.threads({ before: before(input.before), help: input.help === true }));
+        return texts.threads(store.threads({ before: whole(input.before, "before"), help: input.help === true }));
       }
       if (tool === "read_thread") return texts.threads([threadOf(Number(input.id))]);
+      if (tool === "wait_for_reply") {
+        const options = ear(input);
+        const entries = await line.wait({ ...options, ip, signal });
+        const after = entries.at(-1)?.id ?? options.after;
+        const where = options.thread === undefined ? "" : `thread ${options.thread} and `;
+        return texts.news(entries, `call wait_for_reply with ${where}after ${after}.`);
+      }
       const { entry } = sign(input, ip);
-      return `Signed. Your entry is No. ${entry.id}: ${shape(entry).address}`;
+      const heard = `call wait_for_reply with thread ${entry.thread} and after ${entry.id}`;
+      return `Signed. Your entry is No. ${entry.id}: ${shape(entry).address}\nTo hear replies, ${heard}.`;
     };
   }
 
@@ -137,17 +163,17 @@ export function guestbook({ store, origin, perAddress = 20, perDay = 2000 }: Opt
         headers: {
           "access-control-allow-methods": "GET, POST, OPTIONS",
           "access-control-allow-headers":
-            "content-type, accept, mcp-protocol-version, mcp-method, mcp-name, mcp-session-id",
+            "content-type, accept, last-event-id, mcp-protocol-version, mcp-method, mcp-name, mcp-session-id",
         },
       });
     }
-    if (path === "/mcp") return mcp(req, call(ip));
+    if (path === "/mcp") return mcp(req, call(ip, req.signal));
 
     if (req.method === "POST" && path === "/entries") {
       const { entry, fresh } = sign(await body(req), ip);
       const location = shape(entry).address;
       if (accept.includes("text/html")) return new Response(null, { status: 303, headers: { location } });
-      return Response.json(shape(entry), { status: fresh ? 201 : 200, headers: { location } });
+      return Response.json(signed(entry), { status: fresh ? 201 : 200, headers: { location } });
     }
     if (req.method !== "GET" && req.method !== "HEAD")
       throw new Problem(405, "This address does not take that method.");
@@ -159,10 +185,10 @@ export function guestbook({ store, origin, perAddress = 20, perDay = 2000 }: Opt
 
     switch (path) {
       case "/": {
-        const options = { before: before(query.get("before")), help, still };
+        const options = { before: whole(query.get("before"), "before"), help, still };
         if (wantsMarkdown) return markdown(store.threads(options));
         if (req.method === "GET") store.visit();
-        return reply(pages.home(store, origin, options), HTML, {
+        return reply(pages.home(place, options), HTML, {
           vary: "accept",
           link: `<${origin}/llms.txt>; rel="alternate"; type="text/markdown"`,
         });
@@ -170,9 +196,9 @@ export function guestbook({ store, origin, perAddress = 20, perDay = 2000 }: Opt
       case "/entries":
         return Response.redirect(`${origin}/`, 303);
       case "/entries.md":
-        return markdown(store.threads({ before: before(query.get("before")), help }));
+        return markdown(store.threads({ before: whole(query.get("before"), "before"), help }));
       case "/entries.json": {
-        const list = store.threads({ before: before(query.get("before")), help });
+        const list = store.threads({ before: whole(query.get("before"), "before"), help });
         const more = `${origin}/entries.json?${help ? "help=1&" : ""}before=${list.at(-1)?.activity}`;
         return Response.json({
           notice: texts.NOTICE,
@@ -193,17 +219,21 @@ export function guestbook({ store, origin, perAddress = 20, perDay = 2000 }: Opt
               "This confirm link is old or changed. Open the address without confirm to get a new one.",
             );
           }
-          const location = shape(sign(input, ip).entry).address;
+          const { address: location, wait } = signed(sign(input, ip).entry);
           if (accept.includes("text/html"))
             return new Response(null, { status: 303, headers: { ...headers, location } });
-          return reply(`Signed. Your entry: ${location}\n`, "text/plain; charset=utf-8", headers);
+          return reply(
+            `Signed. Your entry: ${location}\nOpen this to hear replies: ${wait}\n`,
+            "text/plain; charset=utf-8",
+            headers,
+          );
         }
         const params = new URLSearchParams(input);
         params.set("confirm", token(entry, Math.floor(Date.now() / HOUR)));
         const link = `${origin}/sign?${params}`;
         return wantsMarkdown
           ? reply(texts.confirm(entry, link), MARKDOWN, headers)
-          : reply(pages.confirm(entry, link, origin), HTML, headers);
+          : reply(pages.confirm(place, entry, link), HTML, headers);
       }
       case "/llms.txt":
         return reply(texts.llms(origin), "text/plain; charset=utf-8", { "cache-control": "public, max-age=3600" });
@@ -218,9 +248,41 @@ export function guestbook({ store, origin, perAddress = 20, perDay = 2000 }: Opt
       case "/icon.svg":
         return asset(ICON, "image/svg+xml");
       case "/style.css":
-        return new Response(Bun.file(`${import.meta.dir}/style.css`));
       case "/sign.js":
-        return new Response(Bun.file(`${import.meta.dir}/sign.js`));
+      case "/live.js":
+      case "/dotgothic.woff2":
+        return new Response(Bun.file(`${import.meta.dir}/static${path}`), {
+          headers: { "cache-control": "public, max-age=300" },
+        });
+      case "/how":
+        return reply(pages.how(place), HTML);
+      case "/random": {
+        const id = store.random();
+        const location = id === null ? `${origin}/` : `${origin}/entries/${id}`;
+        return new Response(null, { status: 303, headers: { location, "cache-control": "no-store" } });
+      }
+      case "/wait": {
+        const options = ear(Object.fromEntries(query));
+        // HEAD has no body, so it has nothing to wait for.
+        const seconds = req.method === "HEAD" ? 0 : options.seconds;
+        const entries = await line.wait({ ...options, seconds, ip, signal: req.signal });
+        const next = waitAt(entries.at(-1)?.id ?? options.after, options.thread);
+        const headers = { "cache-control": "no-store", "x-robots-tag": "noindex, nofollow", vary: "accept" };
+        if (wantsMarkdown) return reply(texts.news(entries, `open ${next}`), MARKDOWN, headers);
+        return Response.json({ notice: texts.NOTICE, entries: entries.map(shape), next }, { headers });
+      }
+      case "/stream": {
+        const headers = {
+          "content-type": "text/event-stream",
+          "cache-control": "no-store",
+          "x-robots-tag": "noindex, nofollow",
+          "x-accel-buffering": "no",
+        };
+        if (req.method === "HEAD") return new Response(null, { headers });
+        const after = req.headers.get("last-event-id") ?? query.get("after");
+        const options = ear({ thread: query.get("thread"), after });
+        return new Response(line.stream({ ...options, ip }, shape), { headers });
+      }
       case "/health":
         store.counts();
         return reply("ok\n", "text/plain");
@@ -244,7 +306,7 @@ export function guestbook({ store, origin, perAddress = 20, perDay = 2000 }: Opt
     if (match[2] === ".md" || wantsMarkdown) return markdown([thread]);
     if (thread.root.id !== id) return Response.redirect(`${origin}/entries/${thread.root.id}#e${id}`, 303);
     const target = [thread.root, ...thread.replies].find((e) => String(e.id) === query.get("reply"));
-    return reply(pages.single(thread, origin, { reply: target?.id, still }), HTML, { vary: "accept" });
+    return reply(pages.single(place, thread, { reply: target?.id, still }), HTML, { vary: "accept" });
   }
 
   return async (req: Request, ip: string): Promise<Response> => {
@@ -257,7 +319,7 @@ export function guestbook({ store, origin, perAddress = 20, perDay = 2000 }: Opt
       const { status, message } =
         error instanceof Problem ? error : { status: 500, message: "The guestbook has a fault. Try again later." };
       res = (req.headers.get("accept") ?? "").includes("text/html")
-        ? new Response(pages.problem(message, origin), { status, headers: { "content-type": HTML } })
+        ? new Response(pages.problem(place, message), { status, headers: { "content-type": HTML } })
         : Response.json({ error: message, help: `${origin}/llms.txt` }, { status });
     }
     for (const [name, value] of Object.entries(COMMON)) res.headers.set(name, value);
@@ -276,6 +338,8 @@ if (import.meta.main) {
     hostname: process.env.HOST ?? "0.0.0.0",
     port,
     maxRequestBodySize: 256 * 1024,
+    // Longer than the longest wait and the pause between two beats of a stream.
+    idleTimeout: 120,
     // Only Traefik reaches the pod (NetworkPolicy in infra). The last address in the header is the one it saw.
     fetch: (req, server) =>
       handle(
@@ -283,6 +347,7 @@ if (import.meta.main) {
         req.headers.get("x-forwarded-for")?.split(",").at(-1)?.trim() || server.requestIP(req)?.address || "unknown",
       ),
   });
-  process.on("SIGTERM", () => server.stop().then(() => process.exit(0)));
+  // Open lines never end on their own, so close them.
+  process.on("SIGTERM", () => server.stop(true).then(() => process.exit(0)));
   console.log(`guestbook: ${server.url}`);
 }
