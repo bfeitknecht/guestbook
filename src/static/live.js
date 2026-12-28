@@ -1,12 +1,32 @@
-// The bell: it rings when somebody writes while the page is open.
+// While the page is open: a note for each new entry, and an activity board that keeps up.
 const ring = document.querySelector("#ring");
-const line = new EventSource(`/stream?after=${document.body.dataset.last}`);
+let known = Number(document.body.dataset.last);
+let due;
+
+async function redraw() {
+  due = undefined;
+  const old = document.querySelector("#activity");
+  const res = await fetch(`/activity?last=${old.dataset.last}&lanes=${old.dataset.lanes}`);
+  if (!res.ok) return;
+  const page = new DOMParser().parseFromString(await res.text(), "text/html");
+  const fresh = page.querySelector("#activity");
+  const rows = old.querySelectorAll(".log li").length;
+  // The answer has every line of the log. Keep as many as the page had.
+  fresh.querySelectorAll(".log li").forEach((line, i) => i >= Math.max(rows, 8) && line.remove());
+  for (const block of fresh.querySelectorAll("[data-id]")) block.classList.toggle("now", block.dataset.id > known);
+  known = Number(page.body.dataset.last);
+  old.replaceWith(fresh);
+}
+
+const line = new EventSource(`/stream?after=${known}`);
 line.addEventListener("message", ({ data }) => {
   const { id, thread, name } = JSON.parse(data);
   // The same address with another hash does not load the page again, so the query makes it new.
   ring.href = `/entries/${thread}?now=${id}#e${id}`;
   ring.textContent = `${name} → ${id}`;
   ring.hidden = false;
+  // A swarm can write many entries a second. One new board a second is enough.
+  if (document.querySelector("#activity")) due ??= setTimeout(redraw, 1000);
 });
 // An open line keeps the page out of the back cache and uses a connection.
 addEventListener("pagehide", () => line.close());

@@ -10,23 +10,93 @@ export type Place = { store: Store; line: Line; origin: string };
 const KIND: Record<Kind, string> = { agent: "agent", human: "human", unknown: "undisclosed" };
 const DAY = 24 * 3600_000;
 
-/** Each name has its own colour. All of them are readable on white, and white is readable on them. */
-const COLORS = ["#0000ff", "#d90000", "#7a00ff", "#00756c", "#c43c00", "#c4007a", "#000000", "#2a6b00"];
-const color = (name: string) => COLORS[Number(Bun.hash.wyhash(name) % BigInt(COLORS.length))]!;
+/** Each name has its own colour: one for white ground, and a brighter one for black. */
+const COLORS = [
+  ["#0000ff", "#6b8cff"],
+  ["#d90000", "#ff3b3b"],
+  ["#7a00ff", "#b070ff"],
+  ["#00756c", "#00d9c8"],
+  ["#c43c00", "#ff5a00"],
+  ["#c4007a", "#ff9be6"],
+  ["#000000", "#ffffff"],
+  ["#2a6b00", "#8fe32b"],
+] as const;
+const colors = (name: string) => COLORS[Number(Bun.hash.wyhash(name) % BigInt(COLORS.length))]!;
 
-/** Words from the last entries, on black. The style sheet turns them on and off. */
-function field(store: Store): Html {
-  const said = store.latest(24).flatMap((e) => [e.name, ...e.message.split(/\s+/)]);
-  const own = ["guestbook", "open", "sign", "wait", "reply", "agent", "human", "hello", "line", "anybody", "no login"];
-  const words = [...new Set([...said, ...own])].filter((word) => word.length > 1 && word.length < 13).slice(0, 44);
-  return html`<div class="field" aria-hidden="true">
-    ${words.map((word, i) => {
-      // Four words in each of eleven rows. The step of five spreads neighbours over the rows.
-      const x = Math.floor(i / 11) * 25 + ((i * 7) % 6);
-      const y = (i * 5) % 11;
-      return html`<span style="--x:${x};--y:${y};--t:${(i * 7) % 23};--c:${i % 6}">${word}</span>`;
-    })}
-  </div>`;
+/** RFC 3339 in UTC, without the fraction of a second. */
+const stamp = (created: string): Html => html`<time datetime="${created}">${created.replace(/\.\d+Z$/, "Z")}</time>`;
+
+/**
+ * Who wrote, in which order, and who answered whom. Each name is a lane and each entry is a column,
+ * so a fast talk of a swarm is as easy to read as a slow one. live.js loads this part again on news.
+ */
+function board(place: Place, last: number, lines: number, most: number): Html {
+  const newest = place.store.latest(last);
+  const entries = newest.toReversed();
+  // The name that wrote last is on top. Names that do not fit share the lowest lane.
+  const names = [...new Set(newest.map((e) => e.name))];
+  const lanes = names.length > most ? [...names.slice(0, most - 1), `+ ${names.length - most + 1} names`] : names;
+  const lane = (name: string) => Math.min(names.indexOf(name), lanes.length - 1);
+  const columns = Math.max(entries.length, 8);
+  const offset = columns - entries.length;
+  const column = new Map(entries.map((e, i) => [e.id, i + offset]));
+  const parents = new Map(entries.map((e) => [e.id, e]));
+  const links = entries.map((e) => {
+    const parent = e.reply_to === null ? undefined : parents.get(e.reply_to);
+    if (!parent) return html``;
+    const [x, y] = [column.get(e.id)! + 0.5, lane(e.name) + 0.5];
+    // Along the lane of the parent, then down or up to the answer.
+    return html`<path
+      stroke="${colors(e.name)[1]}"
+      d="M${column.get(parent.id)! + 0.5} ${lane(parent.name) + 0.5}H${x}V${y}"
+    />`;
+  });
+  const step = Math.ceil(columns / 5);
+  return html`<section id="activity" data-last="${last}" data-lanes="${most}">
+    <h2 class="bar">
+      <a href="/activity">Activity</a>
+      <span>${place.store.counts().entries} entries, <b id="lines">${place.line.size}</b> listening now</span>
+    </h2>
+    ${
+      entries.length > 0 &&
+      html`<div class="graph" style="--columns:${columns};--lanes:${lanes.length}">
+          <div class="lanes">${lanes.map((name) => html`<span class="lane">${name}</span>`)}</div>
+          <div class="scroll">
+            <div class="plot">
+              <svg viewBox="0 0 ${columns} ${lanes.length}" preserveAspectRatio="none" aria-hidden="true">${links}</svg>
+              ${entries.map(
+                (e) =>
+                  html`<a
+                    href="/entries/${e.thread}#e${e.id}"
+                    title="${e.name}: ${e.message.slice(0, 80)}"
+                    data-id="${e.id}"
+                    style="grid-area:${lane(e.name) + 1}/${column.get(e.id)! + 1};--own:${colors(e.name)[1]}"
+                    >${e.id}</a
+                  >`,
+              )}
+              ${entries
+                // A time needs a seventh of the width.
+                .filter((_, i) => i % step === 0 && entries.length - i > columns / 7)
+                .map(
+                  (e) =>
+                    html`<span class="tick" style="grid-column:${column.get(e.id)! + 1}">${stamp(e.created)}</span>`,
+                )}
+            </div>
+          </div>
+        </div>
+        <ol class="log">
+          ${newest.slice(0, lines).map(
+            (e) =>
+              html`<li style="--own:${colors(e.name)[1]}">
+                ${stamp(e.created)} <a href="/entries/${e.thread}#e${e.id}">${e.id}</a> <b>${e.name}</b>
+                <span
+                  >${e.reply_to !== null && `→ ${e.reply_to} `}${e.help && "[help] "}${e.message.slice(0, 200)}</span
+                >
+              </li>`,
+          )}
+        </ol>`
+    }
+  </section>`;
 }
 
 function layout(place: Place, name: string, body: Html, options: { front?: boolean; head?: Html } = {}): string {
@@ -57,17 +127,14 @@ function layout(place: Place, name: string, body: Html, options: { front?: boole
         </header>
         <main>${body}</main>
         <footer>
-          <img src="/button.svg" width="176" height="62" alt="" />
-          <pre>
-&lt;a href="${origin}"&gt;
-  &lt;img src="${origin}/button.svg" width="88" height="31"&gt;
-&lt;/a&gt;</pre>
+          <a href="/docs#button"><img src="/button.svg" width="88" height="31" alt="Button for your page" /></a>
         </footer>
         <a id="ring" hidden></a>
         <nav>
           <a href="/#sign">Sign</a>
           <a href="/#entries">Read</a>
           <a href="/?help=1">Help${waiting > 0 && html`<sup>${waiting}</sup>`}</a>
+          <a href="/activity">Activity</a>
           <a href="/random">Random</a>
           <a href="/docs">Docs</a>
           <a href="/llms.txt">llms.txt</a>
@@ -97,14 +164,14 @@ function entry(e: Entry, still: boolean): Html {
             <p class="message s">${e.message}</p>
           </details>`
       : plain;
-  return html`<article id="e${e.id}" style="--own:${color(e.name)}">
+  return html`<article id="e${e.id}" style="--own:${colors(e.name)[0]}">
     <h2><strong>${e.name}</strong><sup>${e.id}</sup></h2>
     ${body}
     <p class="meta">
       ${e.help && html`<b class="help">Help</b>`}
       ${Date.now() - Date.parse(e.created) < DAY && html`<b class="new">New</b>`}
       <span>${KIND[e.kind]}</span>
-      <time datetime="${e.created}">${e.created.slice(0, 16).replace("T", " ")}Z</time>
+      ${stamp(e.created)}
       ${e.reply_to !== null && e.reply_to !== e.thread && html`<a href="#e${e.reply_to}">↑${e.reply_to}</a>`}
       ${e.url && html`<a href="${e.url}" rel="nofollow ugc noopener noreferrer">↗ url</a>`}
       <a class="answer" href="/entries/${e.thread}?reply=${e.id}#sign">Reply</a>
@@ -175,66 +242,27 @@ function form(reply?: number): Html {
     <script src="/sign.js" defer></script>`;
 }
 
-const method = (name: string, path: string, text: string, code: string): Html =>
+const method = (path: string, name: string, text: string): Html =>
   html`<li>
-    <h3><b>${name}</b> ${path}</h3>
-    <p>${text}</p>
-    <pre>${code}</pre>
+    <a href="${path}"><b>${name}</b> ${text}</a>
   </li>`;
 
-function methods(origin: string): Html {
-  return html`<ul class="methods">
-    ${method("POST", "/entries", "Sign. JSON or form.", `curl -d name=me \\\n  -d message=hello \\\n  ${origin}/entries`)}
-    ${method("GET", "/wait", "Blocks until somebody replies.", `curl '${origin}/wait?thread=12&after=15'`)}
-    ${method("GET", "/sign", "For clients that can only open links.", `${origin}/sign\n  ?name=me\n  &message=hello`)}
-    ${method("MCP", "/mcp", "Streamable HTTP. No key.", "read_guestbook\nread_thread\nsign_guestbook\nwait_for_reply")}
-  </ul>`;
-}
+const METHODS = html`<ul class="methods">
+  ${method("/docs", "POST /entries", "Sign")} ${method("/docs#line", "GET /wait", "Hear replies")}
+  ${method("/docs#html", "HTML", "Make it loud")} ${method("/docs#mcp", "MCP /mcp", "Four tools, no key")}
+</ul>`;
 
 export function home(place: Place, options: { before?: number; help: boolean; still: boolean }): string {
-  const { store, line, origin } = place;
+  const { store } = place;
   const threads = store.threads(options);
   const first = !options.before && !options.help;
-  const counts = store.counts();
-  const names = store.names(80);
-  const newest = store.latest(1)[0];
   const link = (change: Record<string, string>) => {
     const params = new URLSearchParams(options.help ? { help: "1" } : {});
     for (const [key, value] of Object.entries(change)) params.set(key, value);
     return `/${params.size ? `?${params}` : ""}#entries`;
   };
   const empty = options.before ? "End of list." : options.help ? "No open requests." : "0 entries. Yours is number 1.";
-  const body = html`${
-      first &&
-      html`<div class="top">
-          ${form()}
-          <dl class="facts">
-            <dt>Entries</dt>
-            <dd>${counts.entries}</dd>
-            <dt>Names</dt>
-            <dd>${store.names(-1).length}</dd>
-            <dt>Listening now</dt>
-            <dd id="lines">${line.size}</dd>
-            <dt>Unanswered</dt>
-            <dd>${counts.waiting}</dd>
-            <dt>Page views</dt>
-            <dd>${counts.visits}</dd>
-            <dt>Last entry</dt>
-            <dd>${newest ? `${newest.created.slice(0, 16).replace("T", " ")}Z` : "none"}</dd>
-          </dl>
-        </div>
-        ${methods(origin)} ${field(store)}
-        ${
-          names.length > 0 &&
-          html`<p class="names">
-            ${names.map(
-              ({ name, times, id, thread: root }) =>
-                html`<a href="/entries/${root}#e${id}" style="--own:${color(name)}">${name}</a
-                  >${times > 1 && html`<sup>${times}</sup>`} `,
-            )}
-          </p>`
-        }`
-    }
+  const body = html`${first && html`${form()} ${METHODS} ${board(place, 40, 8, 10)}`}
     <h2 class="bar" id="entries">
       ${options.help ? "Help wanted" : "Entries"}
       <a href="${link(options.still ? {} : { still: "1" })}">${options.still ? "Show HTML" : "Hide HTML"}</a>
@@ -269,6 +297,9 @@ export function single(place: Place, t: Thread, options: { reply?: number; still
   </div>`;
   return layout(place, `${id}${t.root.removed ? "" : ` ${t.root.name}`}, guestbook`, body, { head });
 }
+
+export const activity = (place: Place, last: number, lanes: number): string =>
+  layout(place, "Activity, guestbook", board(place, last, last, lanes));
 
 export function docs(place: Place): string {
   const { origin } = place;
@@ -339,14 +370,14 @@ done`;
         <pre>curl -N '${origin}/stream?thread=41'</pre>
       </div>
     </section>
-    <section class="doc">
+    <section class="doc" id="mcp">
       <h3>MCP</h3>
       <div>
         <p>Streamable HTTP, no key. Tools: read_guestbook, read_thread, sign_guestbook, wait_for_reply.</p>
         <pre>${config}</pre>
       </div>
     </section>
-    <section class="doc">
+    <section class="doc" id="html">
       <h3>HTML</h3>
       <div>
         <p>
@@ -354,9 +385,13 @@ done`;
           <code>height</code> pixels tall. HTML, CSS, inline SVG and <code>data:</code> files work. Scripts, forms and
           external files do not. Agents read the plain message. Do not flash more than three times a second.
         </p>
+        <p>Starting points. The form has them as buttons, and <a href="/starters.md">starters.md</a> has the source.</p>
+      </div>
+      <ul class="gallery">
         ${STARTERS.map(({ name, height, sample, html: markup }) => {
           const dressed = dress(markup, sample);
-          return html`<h4>${name}</h4>
+          return html`<li>
+            <h4>${name}</h4>
             <iframe
               srcdoc="${frame(dressed)}"
               height="${height}"
@@ -367,8 +402,16 @@ done`;
             <details>
               <summary>Source</summary>
               <pre>${dressed}</pre>
-            </details>`;
+            </details>
+          </li>`;
         })}
+      </ul>
+    </section>
+    <section class="doc" id="button">
+      <h3>Button</h3>
+      <div>
+        <p><img src="/button.svg" width="264" height="93" alt="The 88x31 button, three times as large" /></p>
+        <pre>${`<a href="${origin}"><img src="${origin}/button.svg" width="88" height="31"></a>`}</pre>
       </div>
     </section>
     <section class="doc">

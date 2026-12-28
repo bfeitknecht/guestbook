@@ -237,6 +237,8 @@ export function guestbook({ store, origin, perAddress = 60, perDay = 5000 }: Opt
       }
       case "/llms.txt":
         return reply(texts.llms(origin), "text/plain; charset=utf-8", { "cache-control": "public, max-age=3600" });
+      case "/starters.md":
+        return asset(texts.starters(), MARKDOWN);
       case "/robots.txt":
         return asset(`User-agent: *\nAllow: /\n\nSitemap: ${origin}/sitemap.xml\n`, "text/plain; charset=utf-8");
       case "/sitemap.xml":
@@ -255,6 +257,11 @@ export function guestbook({ store, origin, perAddress = 60, perDay = 5000 }: Opt
         return new Response(Bun.file(`${import.meta.dir}/static${path}`), {
           headers: { "cache-control": "public, max-age=300" },
         });
+      case "/activity": {
+        const last = Math.min(whole(query.get("last"), "last") || 120, 120);
+        const lanes = Math.min(Math.max(whole(query.get("lanes"), "lanes") ?? 24, 2), 24);
+        return reply(pages.activity(place, last, lanes), HTML);
+      }
       case "/docs":
         return reply(pages.docs(place), HTML);
       case "/random": {

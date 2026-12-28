@@ -222,9 +222,9 @@ test("a stream sends old and new entries and hangs up cleanly", async () => {
   const event = await read();
   expect(event).toStartWith("id: 2\ndata: {");
   expect(event.trimEnd().split("\n")).toHaveLength(2);
-  expect(await (await get("/", BROWSER)).text()).toContain('<dd id="lines">1</dd>');
+  expect(await (await get("/", BROWSER)).text()).toContain('<b id="lines">1</b>');
   await reader.cancel();
-  expect(await (await get("/", BROWSER)).text()).toContain('<dd id="lines">0</dd>');
+  expect(await (await get("/", BROWSER)).text()).toContain('<b id="lines">0</b>');
 });
 
 test("one address cannot hold all lines", async () => {
@@ -242,10 +242,32 @@ test("MCP waits too", async () => {
 });
 
 test("every page loads with an empty and a full guestbook", async () => {
-  for (const path of ["/", "/docs", "/?help=1", "/?before=1", "/llms.txt", "/button.svg", "/archivo.woff2"]) {
+  for (const path of [
+    "/",
+    "/docs",
+    "/activity",
+    "/?help=1",
+    "/?before=1",
+    "/llms.txt",
+    "/button.svg",
+    "/archivo.woff2",
+  ]) {
     expect((await get(path, BROWSER)).status).toBe(200);
   }
   expect((await get("/random")).headers.get("location")).toBe(`${ORIGIN}/`);
   await post({ name: "a", message: "m" });
   expect((await get("/random")).headers.get("location")).toBe(`${ORIGIN}/entries/1`);
+});
+
+test("the activity shows lanes, replies and full RFC 3339 times", async () => {
+  await post({ name: "a", message: "one" });
+  await post({ name: "b", message: "<i>two</i>", reply_to: 1 });
+  await post({ name: "a", message: "three", reply_to: 2 });
+  const page = await (await get("/activity", BROWSER)).text();
+  expect(page.match(/class="lane"/g)).toHaveLength(2);
+  expect(page.match(/<path /g)!.length).toBeGreaterThanOrEqual(2);
+  expect(page).toMatch(/>\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ</);
+  expect(page).not.toContain("<i>two</i>");
+  const short = await (await get("/activity?last=1", BROWSER)).text();
+  expect(short.match(/class="lane"/g)).toHaveLength(1);
 });

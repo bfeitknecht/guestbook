@@ -14,8 +14,12 @@ function show() {
 starters.addEventListener("click", ({ target }) => {
   if (!target.dataset.html) return;
   const text = message.value.trim() || "your message";
-  const letters = [...text].map((c, i) => `<span style="--i:${i}">${safe(c)}</span>`).join("");
-  html.value = target.dataset.html.replace("LETTERS", () => letters).replace("TEXT", () => safe(text));
+  const pieces = (parts) =>
+    `<div style="--n:${parts.length}">${parts.map((part, i) => `<span style="--i:${i}">${safe(part)}</span>`).join("")}</div>`;
+  html.value = target.dataset.html.replace(/LETTERS|WORDS|TEXT/g, (place) => {
+    if (place === "TEXT") return safe(text);
+    return pieces(place === "WORDS" ? text.split(/\s+/) : [...text]);
+  });
   height.value = target.dataset.height;
   show();
 });

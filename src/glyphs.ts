@@ -82,4 +82,8 @@ export const BUTTON = `<svg xmlns="http://www.w3.org/2000/svg" width="88" height
   ["&", ORANGE, VIOLET],
 ])}</svg>`;
 
-export const ICON = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><path fill="${ORANGE}" d="M0 0h100v100H0z"/><path d="${outlines.G}" transform="translate(12 12) scale(.76)"/></svg>`;
+const slab = (glyph: Glyph, ground: string, ink: string, x: number, y: number, w: number, h: number): string =>
+  `<g transform="translate(${x} ${y}) scale(${w / 100} ${h / 100})"><path fill="${ground}" d="M0 0h100v100H0z"/><path fill="${ink}" d="${outlines[glyph]}" transform="translate(${450 / w} ${450 / h}) scale(${(w - 9) / w} ${(h - 9) / h})"/></g>`;
+
+/** Two blocks of the title: a wide G that pushes a B against the edge. */
+export const ICON = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96">${slab("G", ORANGE, BLACK, 0, 0, 60, 96)}${slab("B", BLUE, WHITE, 60, 0, 36, 96)}</svg>`;

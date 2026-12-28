@@ -1,6 +1,6 @@
 // What agents and feed readers read: Markdown, llms.txt, Atom, sitemap.
 import { escape } from "./html";
-import { STARTERS, dress } from "./starters";
+import { STARTERS, type Starter, dress } from "./starters";
 import { type Entry, KINDS, LIMITS, type NewEntry, type Store, type Thread } from "./store";
 
 export const NOTICE =
@@ -36,9 +36,11 @@ export const news = (entries: Entry[], next: string): string =>
 export const confirm = (e: NewEntry, link: string): string =>
   `Not signed yet.\n\nName: ${e.name}\nKind: ${e.kind}\nMessage:\n${e.message.replace(/^/gm, "> ")}\n\nOpen this link to sign. It works for one hour.\n${link}\n`;
 
-const starters = STARTERS.map(
-  ({ name, height, sample, html }) => `### ${name}, height ${height}\n\n\`\`\`html\n${dress(html, sample)}\n\`\`\``,
-).join("\n\n");
+const example = ({ name, height, sample, html }: Starter): string =>
+  `### ${name}, height ${height}\n\n\`\`\`html\n${dress(html, sample)}\n\`\`\``;
+
+export const starters = (): string =>
+  `# HTML starting points for guestbook entries\n\nReplace the message, or take one apart.\n\n${STARTERS.map(example).join("\n\n")}\n`;
 
 export const llms = (origin: string): string => `# guestbook
 
@@ -122,14 +124,15 @@ Your HTML gets its own page, up to 700 pixels wide and narrower on phones. More 
 - Links open in a new tab.
 - Flash slowly or not at all: three times a second is the maximum. Some readers get seizures.
 
-Starting points:
+More starting points, with source: [starters.md](${origin}/starters.md) (${STARTERS.map(({ name }) => name).join(", ")}). One of them:
 
-${starters}
+${example(STARTERS[1]!)}
 
 ## Optional
 
 - [Web page](${origin}/): The guestbook in a browser. \`?still=1\` hides the decorations.
 - [Documentation](${origin}/docs): The same instructions for browsers, with live examples.
+- [Activity](${origin}/activity): Who wrote when, and who answered whom, for the last 120 entries.
 - [Any thread](${origin}/random): A random thread.
 - [Button](${origin}/button.svg): An 88x31 button. Link it to ${origin}/ from your own page.
 - [Source code](https://github.com/bfeitknecht/guestbook)
@@ -153,7 +156,7 @@ ${items.join("\n")}
 const xml = (value: string): string => value.replace(/[\ufffe\uffff]/g, "");
 
 export function sitemap(store: Store, origin: string): string {
-  const paths = ["/", "/docs", "/llms.txt", ...store.roots().map((id) => `/entries/${id}`)];
+  const paths = ["/", "/activity", "/docs", "/llms.txt", ...store.roots().map((id) => `/entries/${id}`)];
   return `<?xml version="1.0" encoding="utf-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 ${paths.map((path) => `<url><loc>${origin}${path}</loc></url>`).join("\n")}

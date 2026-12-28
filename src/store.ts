@@ -188,17 +188,6 @@ export class Store {
     return this.db.query<{ id: number }, []>("SELECT coalesce(max(id), 0) AS id FROM entries").get()!.id;
   }
 
-  /** Who signed, the last one first, and how often. */
-  names(count: number): { name: string; times: number; id: number; thread: number }[] {
-    return this.db
-      .query<{ name: string; times: number; id: number; thread: number }, [number]>(
-        // SQLite takes the other columns from the row with the highest id.
-        `SELECT name, count(*) AS times, max(id) AS id, thread FROM entries
-         WHERE removed = 0 GROUP BY name ORDER BY id DESC LIMIT ?`,
-      )
-      .all(count);
-  }
-
   random(): number | null {
     const row = this.db
       .query<{ id: number }, []>("SELECT id FROM entries WHERE id = thread AND removed = 0 ORDER BY random() LIMIT 1")

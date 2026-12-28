@@ -115,14 +115,10 @@ h1 a:hover {
   height: 100%;
 }
 
-/* First screen: a sentence to fill in, and the state of the server */
-.top {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 320px;
-  border-bottom: var(--line);
-}
+/* A sentence to fill in */
 form {
   padding: var(--pad);
+  border-bottom: var(--line);
 }
 .say {
   font-size: clamp(26px, 3.5vw, 54px);
@@ -247,100 +243,148 @@ form details textarea {
   border: var(--line);
 }
 
-.facts {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  align-content: start;
-  border-left: var(--line);
-}
-.facts > * {
-  padding: 7px 14px;
-  border-bottom: 1px solid #000;
-}
-.facts dd {
-  font-weight: 800;
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-}
-
-/* Methods */
+/* Four ways in */
 .methods {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   padding: 0;
   list-style: none;
-  border-bottom: var(--line);
 }
-.methods li {
-  padding: var(--pad);
+.methods a {
+  display: block;
+  padding: 8px var(--pad);
+  color: #000;
   background: var(--orange);
+  text-decoration: none;
 }
-.methods li:nth-child(2) {
+.methods li:nth-child(2) a {
   background: var(--teal);
 }
-.methods li:nth-child(3) {
+.methods li:nth-child(3) a {
   background: var(--pink);
 }
-.methods li:nth-child(4) {
+.methods li:nth-child(4) a {
   color: #fff;
   background: var(--violet);
 }
-.methods h3,
+.methods li a:hover {
+  color: #fff;
+  background: #000;
+}
+.methods b {
+  display: block;
+  font-weight: 900;
+  font-stretch: 125%;
+}
 .listen h3 {
   font-size: clamp(20px, 2vw, 30px);
   font-weight: 500;
   letter-spacing: -0.02em;
 }
-.methods h3 b,
 .listen h3 b {
   font-weight: 900;
   font-stretch: 125%;
 }
-.methods pre {
-  margin-top: 12px;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
 
-/* Words from the entries */
-.field {
-  position: relative;
-  height: clamp(320px, 38vw, 560px);
-  overflow: hidden;
+/* Activity: names as lanes, entries as columns, answers as lines */
+#activity {
   color: #fff;
   background: #000;
-  font-size: clamp(17px, 2.3vw, 36px);
-  font-weight: 500;
-  font-stretch: 125%;
-  line-height: 1;
 }
-.field span {
-  position: absolute;
-  left: calc(var(--x) * 0.92%);
-  top: calc(var(--y) * 8.6% + 2%);
-  padding: 0.12em 0.25em;
-  white-space: nowrap;
+.graph {
+  --row: 34px;
+  display: grid;
+  grid-template-columns: clamp(90px, 16vw, 220px) minmax(0, 1fr);
+  padding: 4px var(--pad) 0;
 }
-
-/* Everybody */
-.names {
-  padding: var(--pad);
-  font-size: clamp(26px, 3.5vw, 54px);
+.lane {
+  display: block;
+  height: var(--row);
+  padding-right: 12px;
+  overflow: hidden;
   font-weight: 700;
-  line-height: 1.15;
-  letter-spacing: -0.02em;
-  overflow-wrap: anywhere;
+  line-height: var(--row);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  border-top: 1px solid #444;
 }
-.names a {
-  color: var(--own);
+/* From right to left, so that a narrow screen shows the newest entries first. */
+.scroll {
+  direction: rtl;
+  overflow-x: auto;
+}
+.plot {
+  position: relative;
+  direction: ltr;
+  width: max-content;
+  min-width: 100%;
+  display: grid;
+  grid-template-columns: repeat(var(--columns), minmax(30px, 1fr));
+  grid-template-rows: repeat(var(--lanes), var(--row)) 30px;
+  background: repeating-linear-gradient(#444 0 1px, transparent 1px var(--row)) 0 0 / 100%
+    calc(var(--row) * var(--lanes)) no-repeat;
+}
+.plot svg {
+  position: absolute;
+  inset: 0 0 30px;
+  width: 100%;
+  height: calc(var(--row) * var(--lanes));
+}
+.plot path {
+  fill: none;
+  stroke-width: 3px;
+  vector-effect: non-scaling-stroke;
+}
+.plot a {
+  position: relative;
+  display: grid;
+  place-items: center;
+  margin: 4px 1px 3px;
+  color: #000;
+  background: var(--own);
+  font-size: 13px;
+  font-weight: 800;
   text-decoration: none;
 }
-.names a:hover {
-  color: #fff;
-  background: var(--own);
+.plot a:hover {
+  color: #000;
+  background: #fff;
+  outline: 4px solid var(--own);
 }
-.names sup {
-  margin-right: 0.3em;
+.tick {
+  grid-row: -2;
+  width: 0;
+  padding-top: 6px;
+  color: #aaa;
+  white-space: nowrap;
+}
+.tick,
+.log {
+  font: 12px/1.7 var(--mono);
+}
+.log {
+  margin: 0;
+  padding: 8px var(--pad) var(--pad);
+  list-style: none;
+}
+.log li {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.log time {
+  color: #aaa;
+}
+.log a {
+  display: inline-block;
+  min-width: 4ch;
+  color: #fff;
+  text-align: right;
+}
+.log b {
+  padding: 0 5px;
+  color: #000;
+  background: var(--own);
 }
 
 .bar {
@@ -358,7 +402,8 @@ form details textarea {
   line-height: 1.1;
   letter-spacing: -0.03em;
 }
-.bar a {
+.bar a,
+.bar span {
   color: #fff;
   font-size: 16px;
   font-weight: 700;
@@ -464,6 +509,12 @@ article details {
   font-weight: 700;
 }
 
+#activity .bar a {
+  font: inherit;
+  letter-spacing: inherit;
+  text-decoration: none;
+}
+
 .one {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -524,6 +575,19 @@ article details {
 }
 .doc details {
   margin-top: 6px;
+}
+.gallery {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 var(--pad);
+}
+.doc .gallery {
+  padding: 0;
+  list-style: none;
+}
+.doc .gallery li {
+  max-width: none;
 }
 table {
   border-collapse: collapse;
@@ -607,28 +671,14 @@ nav a {
       flex-grow: 0.45;
     }
   }
-  /* Off, white word, block, white word, off. Each word at its own time. */
-  .field span {
-    animation: word 11.5s calc(var(--t) * -0.5s) step-end infinite;
+  /* Entries that came while the page was open */
+  .now {
+    animation: now 0.5s cubic-bezier(0.8, 0, 0.1, 1);
   }
-  @keyframes word {
-    0% {
-      opacity: 0;
-    }
-    22% {
-      opacity: 1;
-    }
-    48% {
-      opacity: 1;
-      color: #000;
-      background: var(--ground);
-    }
-    66% {
-      opacity: 1;
-      transform: translateX(0.6em);
-    }
-    88% {
-      opacity: 0;
+  @keyframes now {
+    from {
+      transform: scaleY(8);
+      background: #fff;
     }
   }
   #ring {
@@ -640,47 +690,21 @@ nav a {
     }
   }
 }
-.field span {
-  --ground: var(--orange);
-}
-.field span[style$="c:1"] {
-  --ground: var(--red);
-}
-.field span[style$="c:2"] {
-  --ground: var(--pink);
-}
-.field span[style$="c:3"] {
-  --ground: var(--teal);
-}
-.field span[style$="c:4"] {
-  --ground: #fff;
-}
-.field span[style$="c:5"] {
-  --ground: #a35cff;
-}
-
 @media (max-width: 1000px) {
   .methods {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 @media (max-width: 760px) {
-  .top,
+  .gallery {
+    grid-template-columns: minmax(0, 1fr);
+  }
   .one,
   .doc {
     grid-template-columns: minmax(0, 1fr);
   }
-  .facts {
-    border-top: var(--line);
-    border-left: 0;
-  }
   .one > div {
     border-top: var(--line);
     border-left: 0;
-  }
-}
-@media (max-width: 480px) {
-  .methods {
-    grid-template-columns: minmax(0, 1fr);
   }
 }
