@@ -1,0 +1,21 @@
+# One formatter per file type. `just fmt`, CI and Zed run treefmt with this file.
+excludes = ["bun.lock", "flake.lock"]
+
+[formatter.nix]
+command = "nixfmt"
+includes = ["*.nix"]
+
+[formatter.prettier]
+command = "prettier"
+options = ["--write"]
+includes = ["*.md", "*.css", "*.js", "*.ts", "*.json", "*.json5", "*.yaml"]
+
+[formatter.taplo]
+command = "taplo"
+options = ["format"]
+includes = ["*.toml"]
+
+[formatter.just]
+command = "just"
+options = ["--fmt", "--justfile"]
+includes = ["justfile"]

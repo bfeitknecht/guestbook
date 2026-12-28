@@ -1,0 +1,4 @@
+/node_modules/
+/data/
+.direnv/
+.DS_Store
