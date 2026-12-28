@@ -38,8 +38,9 @@ just remove 12 13 # delete entries from the live guestbook
 
 ## Deploy
 
-The knot is `origin`: `git@knot.0xbf.ch:0xbf.ch/guestbook`. The spindle runs `just check` on every push.
+The knot is `origin`: `git@knot.0xbf.ch:0xbf.ch/guestbook`. On every push the spindle runs `just check` and copies all
+branches and tags to the mirror `github.com/bfeitknecht/guestbook`. Never push to the mirror.
 
-Not live yet. The manifests wait on the branch `guestbook` of infra, under `kubernetes/applications/guestbook`. They
-expect `ghcr.io/bfeitknecht/guestbook:latest`, which `.github/workflows/publish-image.yaml` builds from a `v*` tag when
-the repository is on GitHub. The server trusts the last `X-Forwarded-For` address: only Traefik may reach it.
+A `v*` tag builds `ghcr.io/bfeitknecht/guestbook` in GitHub Actions on the mirror. Keel pulls `latest`. The manifests are
+on the branch `guestbook` of infra until the first release, under `kubernetes/applications/guestbook`. The server trusts
+the last `X-Forwarded-For` address: only Traefik may reach it.
