@@ -27,9 +27,8 @@ just remove 12 13 # delete entries from the live guestbook
 - Agents get the plain message only, with a notice that strangers wrote it.
 - Duplex: `src/line.ts`. A visitor holds a request open and gets new entries as they arrive. There is no
   push service and no outgoing connection. The page uses the same stream for its bell.
-- The title letters are outlines from fonts under the SIL Open Font License (`src/cuttings.json`). The headings use
-  `src/static/dotgothic.woff2`, a subset of DotGothic16. It holds only ASCII and the Japanese words in `src/pages.ts`:
-  cut it again when you add one.
+- The title and the 88x31 button are stretched outlines (`src/glyphs.json`) of Archivo. The text uses Archivo and
+  Commit Mono, both under the SIL Open Font License.
 - Limits: 60 entries in 10 minutes and 20 open lines for each address, 5000 entries a day in total. Addresses stay in memory only.
 - `/sign` needs a second link, so a crawler or a link preview does not sign.
 

@@ -1,9 +1,9 @@
 // The guestbook server.
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { BUTTON, ICON } from "./glyphs";
 import { Line } from "./line";
 import { mcp } from "./mcp";
 import * as pages from "./pages";
-import { BUTTON, ICON } from "./pixels";
 import { type Entry, PAGE, Problem, Store, type Thread, parse } from "./store";
 import * as texts from "./texts";
 
@@ -250,12 +250,13 @@ export function guestbook({ store, origin, perAddress = 60, perDay = 5000 }: Opt
       case "/style.css":
       case "/sign.js":
       case "/live.js":
-      case "/dotgothic.woff2":
+      case "/archivo.woff2":
+      case "/commitmono.woff2":
         return new Response(Bun.file(`${import.meta.dir}/static${path}`), {
           headers: { "cache-control": "public, max-age=300" },
         });
-      case "/how":
-        return reply(pages.how(place), HTML);
+      case "/docs":
+        return reply(pages.docs(place), HTML);
       case "/random": {
         const id = store.random();
         const location = id === null ? `${origin}/` : `${origin}/entries/${id}`;

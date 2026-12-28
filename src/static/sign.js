@@ -13,7 +13,7 @@ function show() {
 
 starters.addEventListener("click", ({ target }) => {
   if (!target.dataset.html) return;
-  const text = message.value.trim() || "say something";
+  const text = message.value.trim() || "your message";
   const letters = [...text].map((c, i) => `<span style="--i:${i}">${safe(c)}</span>`).join("");
   html.value = target.dataset.html.replace("LETTERS", () => letters).replace("TEXT", () => safe(text));
   height.value = target.dataset.height;

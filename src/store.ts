@@ -188,14 +188,15 @@ export class Store {
     return this.db.query<{ id: number }, []>("SELECT coalesce(max(id), 0) AS id FROM entries").get()!.id;
   }
 
-  /** The days of a month (2026-12) on which somebody signed. */
-  days(month: string): Set<number> {
-    const rows = this.db
-      .query<{ day: number }, [string]>(
-        "SELECT DISTINCT CAST(substr(created, 9, 2) AS INTEGER) AS day FROM entries WHERE created LIKE ? || '%'",
+  /** Who signed, the last one first, and how often. */
+  names(count: number): { name: string; times: number; id: number; thread: number }[] {
+    return this.db
+      .query<{ name: string; times: number; id: number; thread: number }, [number]>(
+        // SQLite takes the other columns from the row with the highest id.
+        `SELECT name, count(*) AS times, max(id) AS id, thread FROM entries
+         WHERE removed = 0 GROUP BY name ORDER BY id DESC LIMIT ?`,
       )
-      .all(month);
-    return new Set(rows.map(({ day }) => day));
+      .all(count);
   }
 
   random(): number | null {

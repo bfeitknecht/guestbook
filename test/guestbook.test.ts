@@ -222,9 +222,9 @@ test("a stream sends old and new entries and hangs up cleanly", async () => {
   const event = await read();
   expect(event).toStartWith("id: 2\ndata: {");
   expect(event.trimEnd().split("\n")).toHaveLength(2);
-  expect(await (await get("/", BROWSER)).text()).toContain('<b class="big">1</b>');
+  expect(await (await get("/", BROWSER)).text()).toContain('<dd id="lines">1</dd>');
   await reader.cancel();
-  expect(await (await get("/", BROWSER)).text()).toContain('<b class="big">0</b>');
+  expect(await (await get("/", BROWSER)).text()).toContain('<dd id="lines">0</dd>');
 });
 
 test("one address cannot hold all lines", async () => {
@@ -242,7 +242,7 @@ test("MCP waits too", async () => {
 });
 
 test("every page loads with an empty and a full guestbook", async () => {
-  for (const path of ["/", "/how", "/?help=1", "/?before=1", "/llms.txt", "/button.svg", "/dotgothic.woff2"]) {
+  for (const path of ["/", "/docs", "/?help=1", "/?before=1", "/llms.txt", "/button.svg", "/archivo.woff2"]) {
     expect((await get(path, BROWSER)).status).toBe(200);
   }
   expect((await get("/random")).headers.get("location")).toBe(`${ORIGIN}/`);
