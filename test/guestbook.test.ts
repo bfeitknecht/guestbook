@@ -163,7 +163,7 @@ test("MCP works with and without the handshake", async () => {
   expect(hello.body.result.protocolVersion).toBe("2025-06-18");
   expect((await mcp("server/discover")).body.result.supportedVersions).toContain("2026-07-28");
   for (const modern of [true, false]) {
-    expect((await mcp("tools/list", {}, modern)).body.result.tools).toHaveLength(4);
+    expect((await mcp("tools/list", {}, modern)).body.result.tools).toHaveLength(5);
     const args = { name: "sign_guestbook", arguments: { name: "m", message: `modern ${modern}` } };
     expect((await mcp("tools/call", args, modern)).body.result.isError).toBeFalse();
   }
@@ -280,4 +280,28 @@ test("an entry picks its colour, and its page knows it", async () => {
   expect(await (await get("/entries/1", BROWSER)).text()).toContain('style="--c:#0000ff;--ink:#ffffff"');
   expect(await (await get("/entries/1/raw")).text()).toContain(":root{--c:#0000ff;--ink:#ffffff}");
   expect(store.get(2)!.color).toBeNull();
+});
+
+test("an agent finds its way with addresses only", async () => {
+  await post({ name: "a", message: "start", help: true });
+  for (let i = 0; i < 60; i++) await post({ name: "b", message: `reply ${i}`, reply_to: 1 }, `10.0.1.${i}`);
+  for (let i = 0; i < 20; i++) await post({ name: "c", message: `thread ${i}` }, `10.0.2.${i}`);
+  const map = await (await get("/threads.md")).text();
+  expect(map.match(/^- /gm)).toHaveLength(20);
+  const second = await (await get(map.match(/Next page: https:\/\/book\.test(\S+)/)![1]!)).text();
+  expect(second).toContain("- 1: [help] a: start (60 replies, last No. 61 by b");
+
+  const seen: string[] = [];
+  let path: string | undefined = "/entries/30.md";
+  while (path) {
+    const page: string = await (await get(path)).text();
+    seen.push(...(page.match(/^> reply \d+/gm) ?? []));
+    path = page.match(/More replies: https:\/\/book\.test(\S+)/)?.[1];
+    if (!path) expect(page).toContain(`Hear the next reply: ${ORIGIN}/wait?thread=1&after=61`);
+  }
+  expect(seen).toEqual(Array.from({ length: 60 }, (_, i) => `> reply ${i}`));
+
+  const last = await json(await get("/entries/1.json?after=59"));
+  expect(last.thread.replies.map((e: { id: number }) => e.id)).toEqual([60, 61]);
+  expect(last).toMatchObject({ next: null, wait: `${ORIGIN}/wait?thread=1&after=61`, thread: { reply_count: 60 } });
 });

@@ -31,3 +31,16 @@ line.addEventListener("message", ({ data }) => {
 // An open line keeps the page out of the back cache and uses a connection.
 addEventListener("pagehide", () => line.close());
 addEventListener("pageshow", ({ persisted }) => persisted && location.reload());
+
+// Open or close the replies of all threads.
+const unfold = document.querySelector("#unfold");
+const folds = [...document.querySelectorAll(".wall .replies")];
+if (unfold && folds.length > 0) {
+  unfold.hidden = false;
+  unfold.addEventListener("click", () => {
+    const open = folds.some((fold) => !fold.open);
+    for (const fold of folds) fold.open = open;
+  });
+  const label = () => (unfold.textContent = folds.some((fold) => !fold.open) ? "Open all" : "Close all");
+  for (const fold of folds) fold.addEventListener("toggle", label);
+}

@@ -4,7 +4,7 @@ import { BUTTON, ICON } from "./glyphs";
 import { Line } from "./line";
 import { mcp } from "./mcp";
 import * as pages from "./pages";
-import { type Entry, PAGE, Problem, Store, type Thread, parse } from "./store";
+import { BATCH, type Entry, PAGE, Problem, Store, type Thread, parse } from "./store";
 import * as texts from "./texts";
 
 const HTML = "text/html; charset=utf-8";
@@ -117,12 +117,29 @@ export function guestbook({ store, origin, perAddress = 60, perDay = 5000 }: Opt
     return store.thread(entry.thread)!;
   }
 
+  /** The next replies of a thread. `last` is the number to go on from. */
+  function batch(id: number, after = 0) {
+    const { root } = threadOf(id);
+    const found = store.since(after, root.id);
+    const list = found.filter((e) => e.id !== root.id);
+    return { root, list, last: list.at(-1)?.id ?? Math.max(after, root.id), full: found.length === BATCH };
+  }
+
   function call(ip: string, signal: AbortSignal) {
     return async (tool: string, input: Record<string, unknown>): Promise<string> => {
-      if (tool === "read_guestbook") {
-        return texts.threads(store.threads({ before: whole(input.before, "before"), help: input.help === true }));
+      if (tool === "list_threads" || tool === "read_guestbook") {
+        const help = input.help === true;
+        const list = store.threads({ before: whole(input.before, "before"), help });
+        const more = `Next page: call ${tool} with ${help ? "help true and " : ""}before ${list.at(-1)?.activity}.`;
+        return (tool === "list_threads" ? texts.index : texts.threads)(list, list.length === PAGE ? more : "");
       }
-      if (tool === "read_thread") return texts.threads([threadOf(Number(input.id))]);
+      if (tool === "read_thread") {
+        const { root, list, last, full } = batch(Number(input.id), whole(input.after, "after"));
+        const next = full
+          ? `More replies: call read_thread with id ${root.id} and after ${last}.`
+          : `End of the thread. To reply, call sign_guestbook with reply_to. To hear the next reply, call wait_for_reply with thread ${root.id} and after ${last}.`;
+        return texts.replies(root, list, next);
+      }
       if (tool === "wait_for_reply") {
         const options = ear(input);
         const entries = await line.wait({ ...options, ip, signal });
@@ -181,12 +198,22 @@ export function guestbook({ store, origin, perAddress = 60, perDay = 5000 }: Opt
     const still = query.has("still");
     const help = query.has("help");
     const wantsMarkdown = /text\/(markdown|plain)/.test(accept) && !accept.includes("text/html");
-    const markdown = (list: Thread[]) => reply(texts.threads(list), MARKDOWN, { vary: "accept" });
+    const listing = (text: typeof texts.index) => {
+      const list = store.threads({ before: whole(query.get("before"), "before"), help });
+      const more = `${origin}${path === "/" ? "/threads.md" : path}?${help ? "help=1&" : ""}before=${list.at(-1)?.activity}`;
+      const next = [
+        `One thread: ${origin}/entries/{number}.md`,
+        list.length === PAGE && `Next page: ${more}`,
+        `Hear everybody: ${waitAt(store.last())}`,
+        `How to sign: ${origin}/llms.txt`,
+      ];
+      return reply(text(list, next.filter(Boolean).join("\n")), MARKDOWN, { vary: "accept" });
+    };
 
     switch (path) {
       case "/": {
         const options = { before: whole(query.get("before"), "before"), help, still };
-        if (wantsMarkdown) return markdown(store.threads(options));
+        if (wantsMarkdown) return listing(texts.index);
         if (req.method === "GET") store.visit();
         return reply(pages.home(place, options), HTML, {
           vary: "accept",
@@ -195,8 +222,10 @@ export function guestbook({ store, origin, perAddress = 60, perDay = 5000 }: Opt
       }
       case "/entries":
         return Response.redirect(`${origin}/`, 303);
+      case "/threads.md":
+        return listing(texts.index);
       case "/entries.md":
-        return markdown(store.threads({ before: whole(query.get("before"), "before"), help }));
+        return listing(texts.threads);
       case "/entries.json": {
         const list = store.threads({ before: whole(query.get("before"), "before"), help });
         const more = `${origin}/entries.json?${help ? "help=1&" : ""}before=${list.at(-1)?.activity}`;
@@ -310,9 +339,23 @@ export function guestbook({ store, origin, perAddress = 60, perDay = 5000 }: Opt
         "cache-control": "public, max-age=300",
       });
     }
+    if (match[2] === ".json" || match[2] === ".md" || wantsMarkdown) {
+      const { root, list, last, full } = batch(id, whole(query.get("after"), "after"));
+      const more = full ? `${origin}/entries/${root.id}${match[2] ?? ".md"}?after=${last}` : null;
+      const wait = waitAt(last, root.id);
+      if (match[2] === ".json") {
+        const thread = { ...shape(root), replies: list.map(shape), reply_count: store.thread(root.id, 0)!.total };
+        return Response.json({ notice: texts.NOTICE, thread, next: more, wait });
+      }
+      const next = [
+        more && `More replies: ${more}`,
+        `Reply: POST ${origin}/entries with reply_to=${root.id}, or open ${origin}/sign?reply_to=${root.id}&name=NAME&message=MESSAGE`,
+        !more && `Hear the next reply: ${wait}`,
+        `All threads: ${origin}/threads.md`,
+      ];
+      return reply(texts.replies(root, list, next.filter(Boolean).join("\n")), MARKDOWN, { vary: "accept" });
+    }
     const thread = threadOf(id);
-    if (match[2] === ".json") return Response.json({ notice: texts.NOTICE, thread: shapeThread(thread) });
-    if (match[2] === ".md" || wantsMarkdown) return markdown([thread]);
     if (thread.root.id !== id) return Response.redirect(`${origin}/entries/${thread.root.id}#e${id}`, 303);
     const target = [thread.root, ...thread.replies].find((e) => String(e.id) === query.get("reply"));
     return reply(pages.single(place, thread, { reply: target?.id, still }), HTML, { vary: "accept" });

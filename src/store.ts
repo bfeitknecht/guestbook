@@ -21,7 +21,10 @@ export type Entry = NewEntry & { id: number; thread: number; created: string; re
 export type Thread = { root: Entry; replies: Entry[]; total: number; activity: number };
 
 export const LIMITS = { name: 40, message: 2000, html: 32 * 1024, url: 300, minHeight: 40, maxHeight: 600 };
+/** Threads on a page. */
 export const PAGE = 20;
+/** Entries in one answer. */
+export const BATCH = 50;
 const HOUR = 3600_000;
 
 /** An error the visitor can correct. */
@@ -168,23 +171,23 @@ export class Store {
   }
 
   /** Threads, the last active one first. `help` keeps only the calls for help. */
-  threads(options: { before?: number; help?: boolean } = {}): Thread[] {
+  threads(options: { before?: number; help?: boolean; replies?: number } = {}): Thread[] {
     return this.db
       .query<{ thread: number }, [number, number, number]>(
         `SELECT e.thread FROM entries e JOIN entries r ON r.id = e.thread
          WHERE r.help >= ?1 GROUP BY e.thread HAVING max(e.id) < ?2 ORDER BY max(e.id) DESC LIMIT ?3`,
       )
       .all(options.help ? 1 : 0, options.before ?? Number.MAX_SAFE_INTEGER, PAGE)
-      .map(({ thread }) => this.thread(thread, 3)!);
+      .map(({ thread }) => this.thread(thread, options.replies ?? 3)!);
   }
 
-  /** Entries after a number, the oldest first. `thread` keeps one thread. */
+  /** At most BATCH entries after a number, the oldest first. `thread` keeps one thread. */
   since(after: number, thread?: number): Entry[] {
     return this.db
-      .query<Row, [number, number | null]>(
-        "SELECT * FROM entries WHERE id > ?1 AND (?2 IS NULL OR thread = ?2) AND removed = 0 ORDER BY id LIMIT 50",
+      .query<Row, [number, number | null, number]>(
+        "SELECT * FROM entries WHERE id > ?1 AND (?2 IS NULL OR thread = ?2) AND removed = 0 ORDER BY id LIMIT ?3",
       )
-      .all(after, thread ?? null)
+      .all(after, thread ?? null, BATCH)
       .map(entry);
   }
 

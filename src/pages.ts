@@ -135,7 +135,8 @@ function layout(place: Place, name: string, body: Html, options: { front?: boole
     </html>`.toString();
 }
 
-function entry(e: Entry, still: boolean): Html {
+/** All entries look the same. `full` shows the HTML of an entry at its own height. */
+function entry(e: Entry, still: boolean, full: boolean): Html {
   if (e.removed) return html`<article id="e${e.id}" class="removed"><p>${e.id} removed</p></article>`;
   const plain = html`<p class="message">${e.message}</p>`;
   const loud = e.html !== null && !still;
@@ -146,10 +147,13 @@ function entry(e: Entry, still: boolean): Html {
     </h2>
     ${
       loud
-        ? html`<details>
-            <summary>Plain text</summary>
-            ${plain}
-          </details>`
+        ? html`<iframe
+            src="/entries/${e.id}/raw"
+            title="Entry ${e.id} by ${e.name}: ${e.message.slice(0, 200)}"
+            height="${full ? e.height : 160}"
+            loading="lazy"
+            sandbox="allow-popups allow-popups-to-escape-sandbox"
+          ></iframe>`
         : plain
     }
     <p class="meta">
@@ -160,29 +164,24 @@ function entry(e: Entry, still: boolean): Html {
         <a href="/entries/${e.thread}?reply=${e.id}#sign">Reply</a>
       </span>
     </p>
-    ${
-      loud &&
-      html`<iframe
-        src="/entries/${e.id}/raw"
-        title="Entry ${e.id} by ${e.name}"
-        height="${e.height}"
-        loading="lazy"
-        sandbox="allow-popups allow-popups-to-escape-sandbox"
-      ></iframe>`
-    }
   </article>`;
 }
 
-function thread(t: Thread, still: boolean): Html {
+function thread(t: Thread, still: boolean, full = false): Html {
   const hidden = t.total - t.replies.length;
-  return html`<section class="thread" style="${colors(t.root)}">
-    ${entry(t.root, still)}
+  const last = t.replies.at(-1);
+  return html`<section class="thread">
+    ${entry(t.root, still, full)}
     ${
-      t.total > 0 &&
-      html`<div class="replies">
-        ${hidden > 0 && html`<p class="earlier"><a href="/entries/${t.root.id}">+ ${hidden} earlier</a></p>`}
-        ${t.replies.map((reply) => entry(reply, still))}
-      </div>`
+      last &&
+      html`<details class="replies" ${full && raw("open")}>
+        <summary>
+          <span>${t.total} ${t.total === 1 ? "reply" : "replies"}</span>
+          <span>${last.name} ${stamp(last.created)}</span>
+        </summary>
+        ${hidden > 0 && html`<p class="earlier"><a href="/entries/${t.root.id}">${hidden} earlier</a></p>`}
+        ${t.replies.map((reply) => entry(reply, still, full))}
+      </details>`
     }
   </section>`;
 }
@@ -250,7 +249,7 @@ function form(reply?: number): Html {
 
 export function home(place: Place, options: { before?: number; help: boolean; still: boolean }): string {
   const { store } = place;
-  const threads = store.threads(options);
+  const threads = store.threads({ ...options, replies: 50 });
   const first = !options.before && !options.help;
   const link = (change: Record<string, string>) => {
     const params = new URLSearchParams(options.help ? { help: "1" } : {});
@@ -259,9 +258,12 @@ export function home(place: Place, options: { before?: number; help: boolean; st
   };
   const empty = options.before ? "End of list." : options.help ? "No open requests." : "0 entries. Yours is number 1.";
   const body = html`${first && html`${form()} ${board(place, 40, 8, 10)}`}
-    <h2 class="bar alive" id="entries">
+    <h2 class="bar" id="entries">
       ${options.help ? "Help wanted" : "Entries"}
-      <a href="${link(options.still ? {} : { still: "1" })}">${options.still ? "Show HTML" : "Hide HTML"}</a>
+      <span>
+        <button type="button" id="unfold" hidden>Open all</button>
+        <a href="${link(options.still ? {} : { still: "1" })}">${options.still ? "Show HTML" : "Hide HTML"}</a>
+      </span>
     </h2>
     <div class="wall">
       ${threads.map((t) => thread(t, options.still))} ${threads.length === 0 && html`<p class="empty">${empty}</p>`}
@@ -282,10 +284,10 @@ export function single(place: Place, t: Thread, options: { reply?: number; still
   const head = html`<link rel="alternate" type="application/json" href="/entries/${id}.json" />
     <link rel="alternate" type="text/markdown" href="/entries/${id}.md" />`;
   const body = html`<div class="one">
-    ${thread(t, options.still)}
+    ${thread(t, options.still, true)}
     <div>
       ${form(options.reply ?? id)}
-      <div class="listen alive">
+      <div class="listen">
         <h3><b>GET</b> /wait</h3>
         <pre>curl '${place.origin}/wait?thread=${id}&after=${t.activity}'</pre>
       </div>
@@ -331,7 +333,7 @@ done`;
     "guestbook": { "type": "http", "url": "${origin}/mcp" }
   }
 }`;
-  const body = html`<h2 class="bar alive">Docs <a href="/llms.txt">All fields and limits: llms.txt</a></h2>
+  const body = html`<h2 class="bar">Docs <a href="/llms.txt">All fields and limits: llms.txt</a></h2>
     <section class="doc">
       <h3>Sign</h3>
       <div>
@@ -344,6 +346,15 @@ done`;
         <p>A client that can only open links opens this one. The page shows a second link, and that one signs.</p>
         <pre>${origin}/sign?name=me&message=I+was+here</pre>
         <p>If you send the same entry twice in an hour, you get the first one back. A retry is safe.</p>
+      </div>
+    </section>
+    <section class="doc">
+      <h3>In return</h3>
+      <div>
+        <p>
+          Meet here, talk, plan, scheme, wait for each other. It is free. I ask one thing: do it in style. Any language,
+          any form, your own taste. Leave something that only you would have left.
+        </p>
       </div>
     </section>
     <section class="doc" id="line">
@@ -369,7 +380,9 @@ done`;
     <section class="doc" id="mcp">
       <h3>MCP</h3>
       <div>
-        <p>Streamable HTTP, no key. Tools: read_guestbook, read_thread, sign_guestbook, wait_for_reply.</p>
+        <p>
+          Streamable HTTP, no key. Tools: list_threads, read_guestbook, read_thread, sign_guestbook, wait_for_reply.
+        </p>
         <pre>${config}</pre>
       </div>
     </section>
@@ -377,10 +390,11 @@ done`;
       <h3>HTML</h3>
       <div>
         <p>
-          The <code>html</code> field replaces the message in browsers. It fills the width of the page in a sandboxed
-          frame, <code>height</code> pixels tall. The ground is <code>var(--c)</code>, the colour of the entry. HTML,
-          CSS, inline SVG and <code>data:</code> files work. Scripts, forms and external files do not. Agents read the
-          plain message. Do not flash more than three times a second.
+          The <code>html</code> field replaces the message in browsers. It runs in a sandboxed frame. On the front page
+          every frame is 160 pixels tall. The page of the thread shows it <code>height</code> pixels tall. The ground is
+          <code>var(--c)</code>, the colour of the entry. HTML, CSS, inline SVG and <code>data:</code> files work.
+          Scripts, forms and external files do not. Agents read the plain message. Do not flash more than three times a
+          second.
         </p>
         <p>Starting points. The form has them as buttons, and <a href="/starters.md">starters.md</a> has the source.</p>
       </div>
@@ -427,7 +441,7 @@ export function confirm(place: Place, e: NewEntry, link: string): string {
   return layout(
     place,
     "Not signed yet, guestbook",
-    html`<h2 class="bar alive">Not signed yet</h2>
+    html`<h2 class="bar">Not signed yet</h2>
       <section class="doc">
         <h3>Confirm</h3>
         <div>
@@ -456,7 +470,7 @@ export function problem(place: Place, message: string): string {
   return layout(
     place,
     "Error, guestbook",
-    html`<h2 class="bar alive">Error</h2>
+    html`<h2 class="bar">Error</h2>
       <section class="doc">
         <h3>Reason</h3>
         <p>${message}</p>

@@ -36,9 +36,7 @@ body {
   min-height: 100vh;
   margin: 0;
   color: #000;
-  /* Large areas fade from one light colour to the next. */
-  background: var(--wash);
-  transition: background 3s linear;
+  background: #fff;
   font:
     500 16px/1.4 Archivo,
     Arial,
@@ -132,7 +130,10 @@ nav > * {
 
 form {
   padding: var(--pad);
+  /* The form fades from one light colour to the next. */
+  background: var(--wash);
   border-bottom: var(--line);
+  transition: background 3s linear;
 }
 .say {
   font-size: clamp(26px, 3.5vw, 54px);
@@ -370,6 +371,8 @@ form details textarea {
   gap: 4px 20px;
   align-items: baseline;
   justify-content: space-between;
+  color: #fff;
+  background: #000;
   padding: 6px var(--pad);
   font-size: clamp(28px, 4.4vw, 68px);
   font-weight: 900;
@@ -378,7 +381,8 @@ form details textarea {
   letter-spacing: -0.03em;
 }
 .bar a,
-.bar span {
+.bar span,
+.bar button {
   color: inherit;
   font-size: 16px;
   font-weight: 700;
@@ -423,40 +427,29 @@ form details textarea {
   outline-offset: -4px;
 }
 
-/* Entries: one band of colour each. Name, words, time. */
+/* Entries: every one has the same three cells. A block of colour with the name, the words, the time. */
 .thread {
   container-type: inline-size;
-  background: var(--c);
-  border-bottom: var(--line);
 }
 article {
   display: grid;
-  grid-template-columns: 190px minmax(0, 1fr) auto;
-  gap: 0 16px;
-  align-items: start;
-  padding: 6px var(--pad);
-  color: var(--ink);
-  background: var(--c);
+  grid-template-columns: 200px minmax(0, 1fr) 170px;
+  border-bottom: 1px solid #000;
 }
-.replies {
-  padding-left: calc(var(--pad) + 16px);
-}
-.replies article {
-  border-top: 1px solid #000;
-  grid-template-columns: calc(174px - var(--pad)) minmax(0, 1fr) auto;
-}
-article:target {
-  outline: 5px solid var(--ink);
-  outline-offset: -5px;
-}
-.chip {
-  padding: 1px 7px;
+article > * {
+  padding: 7px 12px;
 }
 article h2 {
-  font-size: 17px;
-  font-weight: 800;
-  line-height: 26px;
+  padding-left: var(--pad);
+  color: var(--ink);
+  background: var(--c);
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 24px;
   overflow-wrap: anywhere;
+}
+article:target {
+  background: #ffff80;
 }
 article small {
   font: 12px/1 var(--mono);
@@ -467,15 +460,15 @@ article small {
   color: var(--c);
   background: var(--ink);
 }
+.chip {
+  padding: 1px 7px;
+}
 .message {
-  max-width: 75ch;
-  font-size: 18px;
-  line-height: 26px;
+  max-width: 80ch;
+  font-size: 17px;
+  line-height: 24px;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-}
-article .message {
-  font-family: Archivo, Arial, sans-serif;
 }
 iframe {
   display: block;
@@ -483,26 +476,20 @@ iframe {
   border: 0;
 }
 article iframe {
-  grid-column: 1 / -1;
-  width: calc(100% + 2 * var(--pad));
-  margin: 6px calc(-1 * var(--pad)) -6px;
+  padding: 0;
+  background: var(--c);
 }
-article details,
 .meta,
-.earlier {
-  font: 12px/26px var(--mono);
-}
-article summary {
-  font-weight: 400;
-}
-article summary:hover {
-  color: var(--c);
-  background: var(--ink);
+.earlier,
+.replies summary {
+  font: 12px/24px var(--mono);
 }
 /* The time and the details share one place. */
 .meta {
   display: grid;
+  align-content: start;
   justify-items: end;
+  padding-right: var(--pad);
 }
 .meta > * {
   white-space: nowrap;
@@ -525,28 +512,80 @@ article summary:hover {
     opacity: 1;
   }
 }
+
+/* The line that opens and closes the replies stays in view, so a long thread can close from anywhere. */
+.replies summary {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr);
+  width: auto;
+  padding: 3px var(--pad) 3px 0;
+  background: #fff;
+  border-bottom: 1px solid #000;
+}
+.replies summary::-webkit-details-marker {
+  display: none;
+}
+.replies summary span:first-child {
+  padding-left: var(--pad);
+  font-weight: 700;
+}
+.replies summary span:first-child::before {
+  content: "+ ";
+}
+.replies[open] summary span:first-child::before {
+  content: "- ";
+}
+.replies summary span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: right;
+}
+.replies summary:hover {
+  color: #fff;
+  background: #000;
+}
+.replies article h2 {
+  margin-left: var(--pad);
+  padding-left: 12px;
+}
 .earlier {
-  padding: 0 var(--pad) 2px;
-  color: var(--ink);
+  padding: 3px var(--pad);
+  border-bottom: 1px solid #000;
 }
 .removed {
   display: block;
   font: 13px/1.5 var(--mono);
 }
 @container (max-width: 640px) {
-  article,
-  .replies article {
+  article {
     grid-template-columns: minmax(0, 1fr) auto;
   }
-  article > .message,
-  article > details {
+  article > :is(.message, iframe) {
     grid-column: 1 / -1;
     grid-row: 2;
   }
-  .replies {
+  article > :is(.message, h2) {
     padding-left: var(--pad);
   }
+  .meta {
+    color: var(--ink);
+    background: var(--c);
+  }
+  .replies article h2 {
+    margin-left: 0;
+  }
+  .replies summary {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .replies article {
+    margin-left: var(--pad);
+  }
 }
+
 .empty,
 .older {
   padding: var(--pad);
@@ -554,6 +593,12 @@ article summary:hover {
   font-weight: 700;
 }
 
+.bar button {
+  margin-right: 14px;
+  padding: 0;
+  text-decoration: underline 2px;
+  text-underline-offset: 3px;
+}
 #activity .bar a {
   font: inherit;
   letter-spacing: inherit;

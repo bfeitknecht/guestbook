@@ -29,13 +29,9 @@ const visible = (element) => {
   return bottom > 0 && top < innerHeight;
 };
 
-/** An entry takes another colour for a moment. It always gets its own colour back. */
+/** A block of the activity takes another colour for a moment. It always gets its own colour back. */
 function wink() {
-  const chip = pick(
-    [...document.querySelectorAll("article:not([data-own]), .chip:not([data-own]), .plot a:not([data-own])")].filter(
-      visible,
-    ),
-  );
+  const chip = pick([...document.querySelectorAll(".chip:not([data-own]), .plot a:not([data-own])")].filter(visible));
   if (!chip) return;
   chip.dataset.own = chip.getAttribute("style") ?? "";
   paint(chip);
