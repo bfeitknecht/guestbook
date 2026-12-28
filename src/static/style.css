@@ -13,12 +13,10 @@
 
 :root {
   color-scheme: light;
-  --orange: #ff5a00;
-  --red: #ff1a1a;
-  --violet: #7a00ff;
-  --teal: #00d9c8;
-  --blue: #0000ff;
-  --pink: #ff9be6;
+  /* alive.js changes these. */
+  --c: #ffff00;
+  --ink: #000;
+  --wash: #ffff00;
   --line: 3px solid #000;
   --pad: clamp(12px, 1.6vw, 24px);
   --mono: "Commit Mono", ui-monospace, Menlo, Consolas, monospace;
@@ -29,7 +27,7 @@
 }
 ::selection {
   color: #000;
-  background: var(--orange);
+  background: #ffff00;
 }
 
 body {
@@ -56,17 +54,17 @@ dd {
   margin: 0;
 }
 a {
-  color: var(--blue);
+  color: #0000ff;
   text-decoration-thickness: 2px;
   text-underline-offset: 3px;
 }
 a:hover {
   color: #fff;
-  background: var(--blue);
+  background: #0000ff;
   text-decoration: none;
 }
 :focus-visible {
-  outline: 4px solid var(--orange);
+  outline: 4px solid #ff00ff;
   outline-offset: 2px;
 }
 code,
@@ -109,6 +107,12 @@ h1 a:hover {
   min-width: 0;
   padding: clamp(4px, 0.7vw, 12px);
 }
+.title > span {
+  background: var(--c);
+}
+.title path {
+  fill: var(--ink);
+}
 .title svg {
   display: block;
   width: 100%;
@@ -116,9 +120,19 @@ h1 a:hover {
 }
 
 /* A sentence to fill in */
+/* Blocks that alive.js paints */
+.alive,
+.chip,
+nav > * {
+  color: var(--ink);
+  background: var(--c);
+}
+
 form {
   padding: var(--pad);
+  background: var(--wash);
   border-bottom: var(--line);
+  transition: background 3s linear;
 }
 .say {
   font-size: clamp(26px, 3.5vw, 54px);
@@ -137,8 +151,8 @@ form {
   border: 0;
   border-bottom: 0.09em solid #000;
   border-radius: 0;
-  color: var(--blue);
-  background: #f0f0f0;
+  color: #0000ff;
+  background: #fff;
   font: inherit;
   letter-spacing: inherit;
   vertical-align: baseline;
@@ -165,8 +179,8 @@ form {
 }
 .say :is(input, textarea, select):focus {
   outline: 0;
-  background: var(--teal);
-  color: #000;
+  background: #000;
+  color: #fff;
 }
 button {
   padding: 4px 12px;
@@ -182,19 +196,16 @@ button {
 }
 button:hover {
   color: #000;
-  background: var(--orange);
+  background: #fff;
 }
 .go {
   padding: 0 0.4em;
   font: inherit;
   font-weight: 900;
   font-stretch: 125%;
-  color: #000;
-  background: var(--orange);
-}
-.go:hover {
-  color: #fff;
-  background: #000;
+  color: var(--ink);
+  background: var(--c);
+  outline: 3px solid #000;
 }
 .extras {
   display: flex;
@@ -214,7 +225,7 @@ input[type="checkbox"] {
   width: 18px;
   height: 18px;
   vertical-align: -3px;
-  accent-color: var(--red);
+  accent-color: #ff0000;
 }
 summary {
   width: fit-content;
@@ -243,39 +254,6 @@ form details textarea {
   border: var(--line);
 }
 
-/* Four ways in */
-.methods {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  padding: 0;
-  list-style: none;
-}
-.methods a {
-  display: block;
-  padding: 8px var(--pad);
-  color: #000;
-  background: var(--orange);
-  text-decoration: none;
-}
-.methods li:nth-child(2) a {
-  background: var(--teal);
-}
-.methods li:nth-child(3) a {
-  background: var(--pink);
-}
-.methods li:nth-child(4) a {
-  color: #fff;
-  background: var(--violet);
-}
-.methods li a:hover {
-  color: #fff;
-  background: #000;
-}
-.methods b {
-  display: block;
-  font-weight: 900;
-  font-stretch: 125%;
-}
 .listen h3 {
   font-size: clamp(20px, 2vw, 30px);
   font-weight: 500;
@@ -332,6 +310,7 @@ form details textarea {
 }
 .plot path {
   fill: none;
+  stroke: var(--c);
   stroke-width: 3px;
   vector-effect: non-scaling-stroke;
 }
@@ -340,8 +319,8 @@ form details textarea {
   display: grid;
   place-items: center;
   margin: 4px 1px 3px;
-  color: #000;
-  background: var(--own);
+  color: var(--ink);
+  background: var(--c);
   font-size: 13px;
   font-weight: 800;
   text-decoration: none;
@@ -349,7 +328,7 @@ form details textarea {
 .plot a:hover {
   color: #000;
   background: #fff;
-  outline: 4px solid var(--own);
+  outline: 4px solid var(--c);
 }
 .tick {
   grid-row: -2;
@@ -383,8 +362,6 @@ form details textarea {
 }
 .log b {
   padding: 0 5px;
-  color: #000;
-  background: var(--own);
 }
 
 .bar {
@@ -394,8 +371,6 @@ form details textarea {
   align-items: baseline;
   justify-content: space-between;
   padding: 6px var(--pad);
-  color: #fff;
-  background: #000;
   font-size: clamp(28px, 4.4vw, 68px);
   font-weight: 900;
   font-stretch: 125%;
@@ -404,59 +379,55 @@ form details textarea {
 }
 .bar a,
 .bar span {
-  color: #fff;
+  color: inherit;
   font-size: 16px;
   font-weight: 700;
   font-stretch: 100%;
   letter-spacing: 0;
 }
 
-/* Entries: a wall of blocks with shared borders */
-.wall {
-  columns: 3 340px;
-  column-gap: 0;
-  column-rule: var(--line);
-}
+/* Entries: name, words, time. One size, one column, thin lines. */
 .thread {
-  border-bottom: var(--line);
+  container-type: inline-size;
+  padding: 20px 0;
+}
+.thread + .thread {
+  border-top: 1px solid #000;
 }
 article {
-  break-inside: avoid;
-  padding: 12px 14px;
+  display: grid;
+  grid-template-columns: 220px minmax(0, 700px) minmax(180px, 1fr);
+  gap: 4px 28px;
+  align-items: start;
+  padding: 7px var(--pad);
 }
 article:target {
-  background: #ffe9dc;
+  background: #ffff80;
+}
+.chip {
+  padding: 1px 7px;
+  overflow-wrap: anywhere;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
 }
 article h2 {
-  font-size: 22px;
-  font-weight: 800;
-  line-height: 1.15;
-  letter-spacing: -0.01em;
-  color: var(--own);
-  overflow-wrap: anywhere;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 28px;
 }
-article sup {
-  margin-left: 3px;
-  color: #000;
-  font: 13px/0 var(--mono);
+article small {
+  margin-left: 4px;
+  font: 12px/1 var(--mono);
+  white-space: nowrap;
+}
+.help {
+  color: #d00000;
 }
 .message {
-  margin: 8px 0;
+  font-size: 19px;
+  line-height: 28px;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-}
-.message.m {
-  font-size: 20px;
-  line-height: 1.3;
-}
-.message.l {
-  font-size: clamp(26px, 2.5vw, 38px);
-  font-weight: 700;
-  line-height: 1.08;
-  letter-spacing: -0.025em;
-}
-article iframe {
-  margin: 10px 0 8px;
 }
 iframe {
   display: block;
@@ -464,43 +435,80 @@ iframe {
   border: 0;
   background: #fff;
 }
-article details {
-  font-size: 13px;
+article details,
+.meta,
+.earlier {
+  color: #666;
+  font: 12px/1.7 var(--mono);
+}
+article summary {
+  margin-top: 4px;
+  font-weight: 400;
 }
 .meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 2px 12px;
-  align-items: baseline;
-  font: 12px/1.6 var(--mono);
+  padding-top: 4px;
+  text-align: right;
 }
-.meta b {
-  padding: 0 6px;
-  font:
-    800 12px/1.6 Archivo,
-    Arial,
-    sans-serif;
+.meta a {
+  color: inherit;
+  text-decoration: none;
+}
+.more {
+  display: block;
+}
+.more a {
+  color: #0000ff;
+  text-decoration: underline;
+}
+.meta a:hover {
   color: #fff;
-  background: #000;
 }
-.meta .help {
-  color: #000;
-  background: var(--red);
+/* With a mouse, the details of an entry show only for the entry under it. */
+@media (hover: hover) {
+  .more {
+    opacity: 0;
+  }
+  article:hover .more,
+  article:focus-within .more {
+    opacity: 1;
+  }
 }
-.answer {
-  margin-left: auto;
-  font-weight: 700;
+.replies article h2,
+.earlier {
+  padding-left: 28px;
 }
-.replies article,
-.replies > .meta {
-  margin-left: 14px;
-  padding: 10px 14px;
-  border-top: 1px solid #000;
-  border-left: 10px solid var(--own, #000);
+.earlier {
+  margin: 4px var(--pad);
 }
 .removed {
-  color: #595959;
+  display: block;
+  color: #666;
   font: 13px/1.5 var(--mono);
+}
+@container (max-width: 860px) {
+  article {
+    grid-template-columns: 170px minmax(0, 1fr);
+  }
+  .meta {
+    display: flex;
+    gap: 14px;
+    grid-column: 2;
+    text-align: left;
+  }
+}
+@container (max-width: 520px) {
+  article {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .meta {
+    grid-column: 1;
+  }
+  .replies article {
+    padding-left: calc(var(--pad) + 20px);
+  }
+  .replies article h2 {
+    padding-left: 0;
+  }
 }
 .empty,
 .older {
@@ -533,7 +541,6 @@ article details {
 }
 .listen {
   padding: var(--pad);
-  background: var(--teal);
   border-top: var(--line);
 }
 
@@ -611,44 +618,59 @@ footer img {
   max-width: 100%;
 }
 
-/* Large links that stay at the lower edge */
+/* Doors that stay at the lower edge: the same blocks as the title */
 nav {
   position: sticky;
   bottom: 0;
   z-index: 1;
   display: flex;
-  gap: 4px 24px;
-  justify-content: space-between;
-  padding: 4px var(--pad) 6px;
-  overflow-x: auto;
-  background: #fff;
   border-top: var(--line);
-  font-size: clamp(20px, 2.7vw, 42px);
-  font-weight: 700;
-  line-height: 1.2;
-  letter-spacing: -0.03em;
 }
-nav a {
-  flex: none;
+nav > * {
+  flex: 1 1 auto;
+  padding: 7px 10px;
+  font:
+    700 16px/1.4 Archivo,
+    Arial,
+    sans-serif;
+  text-align: center;
   text-decoration: none;
+  white-space: nowrap;
+}
+#freeze {
+  color: #fff;
+  background: #000;
+}
+nav > [hidden] {
+  display: none;
+}
+nav > a:hover {
+  color: #fff;
+  background: #000;
 }
 #ring {
   position: fixed;
   right: 0;
-  bottom: clamp(38px, 4.6vw, 66px);
+  bottom: 40px;
   z-index: 2;
   max-width: 100vw;
   padding: 6px 16px;
   color: #000;
-  background: var(--orange);
+  background: #ffff00;
   border: var(--line);
   border-right: 0;
-  font-size: clamp(20px, 2.7vw, 42px);
+  font-size: clamp(20px, 2.7vw, 36px);
   font-weight: 900;
   font-stretch: 125%;
   line-height: 1.2;
   text-decoration: none;
   overflow-wrap: anywhere;
+}
+.still *,
+.still *::before,
+.still *::after {
+  animation-play-state: paused !important;
+  transition: none !important;
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -690,11 +712,6 @@ nav a {
     }
   }
 }
-@media (max-width: 1000px) {
-  .methods {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
 @media (max-width: 760px) {
   .gallery {
     grid-template-columns: minmax(0, 1fr);
@@ -706,5 +723,11 @@ nav a {
   .one > div {
     border-top: var(--line);
     border-left: 0;
+  }
+}
+@media (max-width: 480px) {
+  nav > * {
+    padding: 8px 5px;
+    font-size: 13px;
   }
 }

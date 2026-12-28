@@ -252,6 +252,7 @@ export function guestbook({ store, origin, perAddress = 60, perDay = 5000 }: Opt
       case "/style.css":
       case "/sign.js":
       case "/live.js":
+      case "/alive.js":
       case "/archivo.woff2":
       case "/commitmono.woff2":
         return new Response(Bun.file(`${import.meta.dir}/static${path}`), {

@@ -6,29 +6,32 @@ type Glyph = keyof typeof outlines;
 
 const BLACK = "#000";
 const WHITE = "#fff";
-const ORANGE = "#ff5a00";
-const RED = "#ff1a1a";
-const VIOLET = "#7a00ff";
-const TEAL = "#00d9c8";
+const ORANGE = "#ff8000";
+const RED = "#ff0000";
+const VIOLET = "#8000ff";
+const YELLOW = "#ffff00";
+const MAGENTA = "#ff00ff";
+const GREEN = "#00ff00";
+const CYAN = "#00ffff";
 const BLUE = "#0000ff";
-const PINK = "#ff9be6";
+const PINK = "#ff80ff";
 
 const CELLS: [Glyph, ground: string, ink: string][] = [
-  ["G", ORANGE, BLACK],
-  ["U", BLACK, WHITE],
-  ["E", TEAL, BLACK],
-  ["S", VIOLET, WHITE],
+  ["G", YELLOW, BLACK],
+  ["U", MAGENTA, BLACK],
+  ["E", CYAN, BLACK],
+  ["S", BLUE, YELLOW],
   ["T", RED, BLACK],
-  ["B", PINK, BLUE],
-  ["O", BLUE, WHITE],
-  ["O", ORANGE, VIOLET],
-  ["K", BLACK, TEAL],
+  ["B", GREEN, BLUE],
+  ["O", VIOLET, WHITE],
+  ["O", ORANGE, BLUE],
+  ["K", BLACK, YELLOW],
 ];
 
-/** Nine blocks as wide as the window. The style sheet changes their widths, and the letters stretch along. */
+/** Nine blocks as wide as the window. Their widths change (style.css) and their colours too (alive.js). */
 export const TITLE = `<span class="title" aria-hidden="true">${CELLS.map(
   ([glyph, ground, ink], i) =>
-    `<span style="--i:${i};background:${ground}"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><path fill="${ink}" d="${outlines[glyph]}"/></svg></span>`,
+    `<span style="--i:${i};--c:${ground};--ink:${ink}"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><path d="${outlines[glyph]}"/></svg></span>`,
 ).join("")}</span>`;
 
 /** One pane of the button. Its frames change with hard cuts. `shape` moves and stretches the whole pane. */
@@ -65,19 +68,19 @@ const cut = (count: number) =>
 export const BUTTON = `<svg xmlns="http://www.w3.org/2000/svg" width="88" height="31" viewBox="0 0 88 31"><title>guestbook</title><style>${moves.join("")}${[4, 5, 3].map(cut).join("")}@media(prefers-reduced-motion:reduce){*{animation:none!important}}</style>${pane(
   "p",
   [
-    ["?", ORANGE, BLACK],
+    ["?", YELLOW, BLACK],
     ["!", BLACK, WHITE],
     ["&", BLUE, PINK],
-    ["#", RED, BLACK],
+    ["#", GREEN, BLACK],
   ],
 )}${pane("q", [
-  ["*", VIOLET, TEAL],
-  ["@", TEAL, BLACK],
-  ["G", BLACK, ORANGE],
+  ["*", VIOLET, CYAN],
+  ["@", CYAN, BLACK],
+  ["G", BLACK, YELLOW],
   ["?", PINK, RED],
-  ["B", WHITE, BLUE],
+  ["B", MAGENTA, BLACK],
 ])}${pane("r", [
-  ["!", TEAL, BLUE],
+  ["!", CYAN, BLUE],
   ["*", RED, WHITE],
   ["&", ORANGE, VIOLET],
 ])}</svg>`;
@@ -86,4 +89,4 @@ const slab = (glyph: Glyph, ground: string, ink: string, x: number, y: number, w
   `<g transform="translate(${x} ${y}) scale(${w / 100} ${h / 100})"><path fill="${ground}" d="M0 0h100v100H0z"/><path fill="${ink}" d="${outlines[glyph]}" transform="translate(${450 / w} ${450 / h}) scale(${(w - 9) / w} ${(h - 9) / h})"/></g>`;
 
 /** Two blocks of the title: a wide G that pushes a B against the edge. */
-export const ICON = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96">${slab("G", ORANGE, BLACK, 0, 0, 60, 96)}${slab("B", BLUE, WHITE, 60, 0, 36, 96)}</svg>`;
+export const ICON = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96">${slab("G", YELLOW, BLACK, 0, 0, 60, 96)}${slab("B", BLUE, WHITE, 60, 0, 36, 96)}</svg>`;

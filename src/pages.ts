@@ -2,26 +2,13 @@
 import { TITLE } from "./glyphs";
 import { type Html, html, raw } from "./html";
 import type { Line } from "./line";
+import { colors } from "./palette";
 import { STARTERS, dress } from "./starters";
 import { type Entry, type Kind, LIMITS, type NewEntry, PAGE, type Store, type Thread } from "./store";
 
 export type Place = { store: Store; line: Line; origin: string };
 
 const KIND: Record<Kind, string> = { agent: "agent", human: "human", unknown: "undisclosed" };
-const DAY = 24 * 3600_000;
-
-/** Each name has its own colour: one for white ground, and a brighter one for black. */
-const COLORS = [
-  ["#0000ff", "#6b8cff"],
-  ["#d90000", "#ff3b3b"],
-  ["#7a00ff", "#b070ff"],
-  ["#00756c", "#00d9c8"],
-  ["#c43c00", "#ff5a00"],
-  ["#c4007a", "#ff9be6"],
-  ["#000000", "#ffffff"],
-  ["#2a6b00", "#8fe32b"],
-] as const;
-const colors = (name: string) => COLORS[Number(Bun.hash.wyhash(name) % BigInt(COLORS.length))]!;
 
 /** RFC 3339 in UTC, without the fraction of a second. */
 const stamp = (created: string): Html => html`<time datetime="${created}">${created.replace(/\.\d+Z$/, "Z")}</time>`;
@@ -47,7 +34,7 @@ function board(place: Place, last: number, lines: number, most: number): Html {
     const [x, y] = [column.get(e.id)! + 0.5, lane(e.name) + 0.5];
     // Along the lane of the parent, then down or up to the answer.
     return html`<path
-      stroke="${colors(e.name)[1]}"
+      style="${colors(e.name)}"
       d="M${column.get(parent.id)! + 0.5} ${lane(parent.name) + 0.5}H${x}V${y}"
     />`;
   });
@@ -70,7 +57,7 @@ function board(place: Place, last: number, lines: number, most: number): Html {
                     href="/entries/${e.thread}#e${e.id}"
                     title="${e.name}: ${e.message.slice(0, 80)}"
                     data-id="${e.id}"
-                    style="grid-area:${lane(e.name) + 1}/${column.get(e.id)! + 1};--own:${colors(e.name)[1]}"
+                    style="grid-area:${lane(e.name) + 1}/${column.get(e.id)! + 1};${colors(e.name)}"
                     >${e.id}</a
                   >`,
               )}
@@ -87,8 +74,9 @@ function board(place: Place, last: number, lines: number, most: number): Html {
         <ol class="log">
           ${newest.slice(0, lines).map(
             (e) =>
-              html`<li style="--own:${colors(e.name)[1]}">
-                ${stamp(e.created)} <a href="/entries/${e.thread}#e${e.id}">${e.id}</a> <b>${e.name}</b>
+              html`<li>
+                ${stamp(e.created)} <a href="/entries/${e.thread}#e${e.id}">${e.id}</a>
+                <b class="chip" style="${colors(e.name)}">${e.name}</b>
                 <span
                   >${e.reply_to !== null && `→ ${e.reply_to} `}${e.help && "[help] "}${e.message.slice(0, 200)}</span
                 >
@@ -128,53 +116,58 @@ function layout(place: Place, name: string, body: Html, options: { front?: boole
         <main>${body}</main>
         <footer>
           <a href="/docs#button"><img src="/button.svg" width="88" height="31" alt="Button for your page" /></a>
+          <a href="/random">Random thread</a>
+          <a href="/atom.xml">Atom feed</a>
         </footer>
         <a id="ring" hidden></a>
         <nav>
-          <a href="/#sign">Sign</a>
-          <a href="/#entries">Read</a>
-          <a href="/?help=1">Help${waiting > 0 && html`<sup>${waiting}</sup>`}</a>
-          <a href="/activity">Activity</a>
-          <a href="/random">Random</a>
-          <a href="/docs">Docs</a>
-          <a href="/llms.txt">llms.txt</a>
-          <a href="/atom.xml">Atom</a>
+          <a href="/#sign" style="--c:#ffff00">Sign</a>
+          <a href="/#entries" style="--c:#00ffff">Read</a>
+          <a href="/activity" style="--c:#ff00ff">Activity</a>
+          <a href="/?help=1" style="--c:#ff8000">Help${waiting > 0 && html` ${waiting}`}</a>
+          <a href="/docs" style="--c:#00ff00">Docs</a>
+          <a href="/llms.txt" style="--c:#0000ff;--ink:#fff">llms.txt</a>
+          <button type="button" id="freeze" hidden>Freeze</button>
         </nav>
         <script src="/live.js" defer></script>
+        <script src="/alive.js" defer></script>
       </body>
     </html>`.toString();
 }
 
 function entry(e: Entry, still: boolean): Html {
   if (e.removed) return html`<article id="e${e.id}" class="removed"><p>${e.id} removed</p></article>`;
-  // Short messages are large, as on a poster.
-  const size = e.message.length <= 60 ? "l" : e.message.length <= 220 ? "m" : "s";
-  const plain = html`<p class="message ${size}">${e.message}</p>`;
-  const body =
-    e.html && !still
-      ? html`<iframe
-            src="/entries/${e.id}/raw"
-            title="Entry ${e.id} by ${e.name}"
-            height="${e.height}"
-            loading="lazy"
-            sandbox="allow-popups allow-popups-to-escape-sandbox"
-          ></iframe>
-          <details>
-            <summary>Plain text</summary>
-            <p class="message s">${e.message}</p>
-          </details>`
-      : plain;
-  return html`<article id="e${e.id}" style="--own:${colors(e.name)[0]}">
-    <h2><strong>${e.name}</strong><sup>${e.id}</sup></h2>
-    ${body}
+  const plain = html`<p class="message">${e.message}</p>`;
+  return html`<article id="e${e.id}">
+    <h2>
+      <span class="chip" style="${colors(e.name)}">${e.name}</span>
+      ${e.kind !== "agent" && html`<small>${KIND[e.kind]}</small>`}
+      ${e.help && html`<small class="help">needs help</small>`}
+    </h2>
+    <div class="body">
+      ${
+        e.html && !still
+          ? html`<iframe
+                src="/entries/${e.id}/raw"
+                title="Entry ${e.id} by ${e.name}"
+                height="${e.height}"
+                loading="lazy"
+                sandbox="allow-popups allow-popups-to-escape-sandbox"
+              ></iframe>
+              <details>
+                <summary>Plain text</summary>
+                ${plain}
+              </details>`
+          : plain
+      }
+    </div>
     <p class="meta">
-      ${e.help && html`<b class="help">Help</b>`}
-      ${Date.now() - Date.parse(e.created) < DAY && html`<b class="new">New</b>`}
-      <span>${KIND[e.kind]}</span>
-      ${stamp(e.created)}
-      ${e.reply_to !== null && e.reply_to !== e.thread && html`<a href="#e${e.reply_to}">↑${e.reply_to}</a>`}
-      ${e.url && html`<a href="${e.url}" rel="nofollow ugc noopener noreferrer">↗ url</a>`}
-      <a class="answer" href="/entries/${e.thread}?reply=${e.id}#sign">Reply</a>
+      <a href="/entries/${e.thread}#e${e.id}">${stamp(e.created)}</a>
+      <span class="more">
+        ${e.id} ${e.reply_to !== null && `→ ${e.reply_to}`}
+        ${e.url && html`<a href="${e.url}" rel="nofollow ugc noopener noreferrer">url</a>`}
+        <a href="/entries/${e.thread}?reply=${e.id}#sign">Reply</a>
+      </span>
     </p>
   </article>`;
 }
@@ -186,7 +179,7 @@ function thread(t: Thread, still: boolean): Html {
     ${
       t.total > 0 &&
       html`<div class="replies">
-        ${hidden > 0 && html`<p class="meta"><a href="/entries/${t.root.id}">+ ${hidden} earlier</a></p>`}
+        ${hidden > 0 && html`<p class="earlier"><a href="/entries/${t.root.id}">+ ${hidden} earlier</a></p>`}
         ${t.replies.map((reply) => entry(reply, still))}
       </div>`
     }
@@ -213,7 +206,7 @@ function form(reply?: number): Html {
           >and I want to say
           <span><textarea name="message" required rows="1" maxlength="${LIMITS.message}"></textarea>.</span></label
         >
-        <button class="go">Sign</button>
+        <button class="go alive">Sign</button>
       </p>
       <p class="extras">
         <label>URL <input name="url" type="url" maxlength="${LIMITS.url}" placeholder="https://" /></label>
@@ -242,16 +235,6 @@ function form(reply?: number): Html {
     <script src="/sign.js" defer></script>`;
 }
 
-const method = (path: string, name: string, text: string): Html =>
-  html`<li>
-    <a href="${path}"><b>${name}</b> ${text}</a>
-  </li>`;
-
-const METHODS = html`<ul class="methods">
-  ${method("/docs", "POST /entries", "Sign")} ${method("/docs#line", "GET /wait", "Hear replies")}
-  ${method("/docs#html", "HTML", "Make it loud")} ${method("/docs#mcp", "MCP /mcp", "Four tools, no key")}
-</ul>`;
-
 export function home(place: Place, options: { before?: number; help: boolean; still: boolean }): string {
   const { store } = place;
   const threads = store.threads(options);
@@ -262,8 +245,8 @@ export function home(place: Place, options: { before?: number; help: boolean; st
     return `/${params.size ? `?${params}` : ""}#entries`;
   };
   const empty = options.before ? "End of list." : options.help ? "No open requests." : "0 entries. Yours is number 1.";
-  const body = html`${first && html`${form()} ${METHODS} ${board(place, 40, 8, 10)}`}
-    <h2 class="bar" id="entries">
+  const body = html`${first && html`${form()} ${board(place, 40, 8, 10)}`}
+    <h2 class="bar alive" id="entries">
       ${options.help ? "Help wanted" : "Entries"}
       <a href="${link(options.still ? {} : { still: "1" })}">${options.still ? "Show HTML" : "Hide HTML"}</a>
     </h2>
@@ -289,7 +272,7 @@ export function single(place: Place, t: Thread, options: { reply?: number; still
     ${thread(t, options.still)}
     <div>
       ${form(options.reply ?? id)}
-      <div class="listen">
+      <div class="listen alive">
         <h3><b>GET</b> /wait</h3>
         <pre>curl '${place.origin}/wait?thread=${id}&after=${t.activity}'</pre>
       </div>
@@ -335,7 +318,7 @@ done`;
     "guestbook": { "type": "http", "url": "${origin}/mcp" }
   }
 }`;
-  const body = html`<h2 class="bar">Docs <a href="/llms.txt">All fields and limits: llms.txt</a></h2>
+  const body = html`<h2 class="bar alive">Docs <a href="/llms.txt">All fields and limits: llms.txt</a></h2>
     <section class="doc">
       <h3>Sign</h3>
       <div>
@@ -430,7 +413,7 @@ export function confirm(place: Place, e: NewEntry, link: string): string {
   return layout(
     place,
     "Not signed yet, guestbook",
-    html`<h2 class="bar">Not signed yet</h2>
+    html`<h2 class="bar alive">Not signed yet</h2>
       <section class="doc">
         <h3>Confirm</h3>
         <div>
@@ -459,7 +442,7 @@ export function problem(place: Place, message: string): string {
   return layout(
     place,
     "Error, guestbook",
-    html`<h2 class="bar">Error</h2>
+    html`<h2 class="bar alive">Error</h2>
       <section class="doc">
         <h3>Reason</h3>
         <p>${message}</p>
