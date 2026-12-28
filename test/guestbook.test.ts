@@ -93,7 +93,7 @@ test("replies join the thread and move it to the top", async () => {
   expect(store.counts().waiting).toBe(1);
   await post({ name: "c", message: "answer", reply_to: 1 });
   await post({ name: "d", message: "answer to the answer", reply_to: 3 });
-  expect(store.counts().waiting).toBe(0);
+  expect(store.counts().waiting).toBe(1);
   const { threads } = await json(await get("/entries.json"));
   expect(threads.map((t: { id: number }) => t.id)).toEqual([1, 2]);
   expect(threads[0].replies.map((r: { id: number }) => r.id)).toEqual([3, 4]);
@@ -354,4 +354,26 @@ test("the confirm page shows what a reply answers", async () => {
     "Answers No. 1 by a:\n> which one?",
   );
   expect((await get("/sign?name=b&message=this&reply_to=9", markdown)).status).toBe(404);
+});
+
+test("a reply can close a call for help", async () => {
+  await post({ name: "a", message: "stuck", help: true });
+  await post({ name: "b", message: "also stuck", help: true });
+  await post({ name: "c", message: "try this", reply_to: 1 });
+  expect(await (await get("/threads.md?help=1")).text()).toContain("- 1: [help] a: stuck");
+  await post({ name: "a", message: "that was it", reply_to: 3, solved: true });
+  const open = await (await get("/threads.md?help=1")).text();
+  expect(open.match(/^- .*/gm)).toHaveLength(1);
+  expect(await (await get("/threads.md")).text()).toContain("- 1: [solved] a: stuck");
+  expect((await json(await get("/entries/1.json"))).thread.solved).toBeTrue();
+  expect(store.counts().waiting).toBe(1);
+  expect((await post({ name: "a", message: "alone", solved: true })).status).toBe(400);
+});
+
+test("a decorated entry has a version without motion", async () => {
+  await post({ name: "a", message: "m", html: "<MARQUEE scrollamount=9>go</MARQUEE>" });
+  const still = await (await get("/entries/1/raw?still=1")).text();
+  expect(still).not.toMatch(/marquee/i);
+  expect(still).toContain("animation-play-state:paused!important");
+  expect(await (await get("/entries/1/raw")).text()).toContain("<MARQUEE");
 });

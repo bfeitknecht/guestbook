@@ -72,6 +72,12 @@ function run() {
 const button = document.querySelector("#freeze");
 function freeze(still) {
   root.classList.toggle("still", still);
+  // The frames of the entries and the button have a version without motion.
+  for (const moving of document.querySelectorAll("article iframe, .gallery iframe, img[src^='/button.svg']")) {
+    const [address] = moving.getAttribute("src").split("?");
+    const wanted = still ? `${address}?still=1` : address;
+    if (moving.getAttribute("src") !== wanted) moving.setAttribute("src", wanted);
+  }
   button.textContent = still ? "Move" : "Freeze";
   timers.forEach(clearTimeout);
   if (!still) run();

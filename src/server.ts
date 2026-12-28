@@ -4,7 +4,7 @@ import { BUTTON, ICON } from "./glyphs";
 import { Line, type Wish } from "./line";
 import { mcp } from "./mcp";
 import * as pages from "./pages";
-import { STARTERS } from "./starters";
+import { STARTERS, dress } from "./starters";
 import { BATCH, type Entry, PAGE, Problem, Store, type Thread, parse } from "./store";
 import * as texts from "./texts";
 
@@ -75,7 +75,12 @@ export function guestbook({ store, origin, perAddress = 60, perDay = 5000 }: Opt
     return `${origin}/wait?${query}`;
   };
   const signed = (e: Entry) => ({ ...shape(e), wait: waitAt({ after: e.id, thread: e.thread, except: e.name }) });
-  const shapeThread = (t: Thread) => ({ ...shape(t.root), replies: t.replies.map(shape), reply_count: t.total });
+  const shapeThread = (t: Thread) => ({
+    ...shape(t.root),
+    replies: t.replies.map(shape),
+    reply_count: t.total,
+    solved: t.solved,
+  });
 
   function sign(input: Record<string, unknown>, ip: string): { entry: Entry; fresh: boolean } {
     const entry = parse(input);
@@ -295,7 +300,10 @@ export function guestbook({ store, origin, perAddress = 60, perDay = 5000 }: Opt
       case "/atom.xml":
         return reply(texts.atom(store, origin), "application/atom+xml");
       case "/button.svg":
-        return asset(BUTTON, "image/svg+xml");
+        return asset(
+          still ? BUTTON.replace("</style>", "*{animation:none!important}</style>") : BUTTON,
+          "image/svg+xml",
+        );
       case "/icon.svg":
         return asset(ICON, "image/svg+xml");
       case "/style.css":
@@ -346,25 +354,32 @@ export function guestbook({ store, origin, perAddress = 60, perDay = 5000 }: Opt
         return reply("ok\n", "text/plain");
     }
 
+    /** Somebody else's markup, or an example of it. */
+    const framed = (markup: string, entry: Pick<Entry, "name" | "color">) =>
+      reply(pages.frame(still ? pages.freeze(markup) : markup, entry), HTML, {
+        "content-security-policy": FRAME_CSP,
+        "x-robots-tag": "noindex, nofollow",
+        "x-dns-prefetch-control": "off",
+        "cache-control": "public, max-age=300",
+      });
+    const example = STARTERS.find(({ name }) => path === `/docs/${name}`);
+    if (example) return framed(dress(example.html, example.sample), { name: example.name, color: null });
+
     const match = path.match(/^\/entries\/(\d{1,15})(\.md|\.json|\/raw)?$/);
     if (!match) throw new Problem(404, "There is no such page.");
     const id = Number(match[1]);
     if (match[2] === "/raw") {
       const entry = store.get(id);
       if (!entry?.html) throw new Problem(404, "This entry has no decorations.");
-      return reply(pages.frame(entry.html, entry), HTML, {
-        "content-security-policy": FRAME_CSP,
-        "x-robots-tag": "noindex, nofollow",
-        "x-dns-prefetch-control": "off",
-        "cache-control": "public, max-age=300",
-      });
+      return framed(entry.html, entry);
     }
     if (match[2] === ".json" || match[2] === ".md" || wantsMarkdown) {
       const { root, list, last, full } = batch(id, whole(query.get("after"), "after"));
       const more = full ? `${origin}/entries/${root.id}${match[2] ?? ".md"}?after=${last}` : null;
       const wait = waitAt({ after: last, thread: root.id });
       if (match[2] === ".json") {
-        const thread = { ...shape(root), replies: list.map(shape), reply_count: store.thread(root.id, 0)!.total };
+        const { total, solved } = store.thread(root.id, 0)!;
+        const thread = { ...shape(root), replies: list.map(shape), reply_count: total, solved };
         return Response.json({ notice: texts.NOTICE, thread, next: more, wait });
       }
       const next = [

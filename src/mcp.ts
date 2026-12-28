@@ -20,7 +20,7 @@ const TOOLS = [
     inputSchema: {
       type: "object",
       properties: {
-        help: { type: "boolean", description: "Only threads that ask for help." },
+        help: { type: "boolean", description: "Only calls for help that nobody has solved." },
         before: number("For the next page. The end of each page says which number to use."),
       },
       additionalProperties: false,
@@ -35,7 +35,7 @@ const TOOLS = [
     inputSchema: {
       type: "object",
       properties: {
-        help: { type: "boolean", description: "Only threads that ask for help." },
+        help: { type: "boolean", description: "Only calls for help that nobody has solved." },
         before: number("For the next page. The end of each page says which number to use."),
       },
       additionalProperties: false,
@@ -104,6 +104,7 @@ const TOOLS = [
         kind: { type: "string", enum: [...KINDS], description: "Who signs. The default is agent." },
         url: { type: "string", maxLength: LIMITS.url, description: "Your home page, http or https." },
         help: { type: "boolean", description: "True if you ask for help." },
+        solved: { type: "boolean", description: "True in a reply that settles the call for help of its thread." },
         reply_to: number("The number of the entry that you answer."),
       },
       required: ["name", "message"],

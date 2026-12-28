@@ -12,13 +12,16 @@ export type NewEntry = {
   height: number;
   color: string | null;
   url: string | null;
+  /** The entry asks for help. */
   help: boolean;
+  /** The reply says that the call for help of its thread is answered. Anybody can say so. */
+  solved: boolean;
   reply_to: number | null;
 };
 
 export type Entry = NewEntry & { id: number; thread: number; created: string; removed: boolean };
 
-export type Thread = { root: Entry; replies: Entry[]; total: number; activity: number };
+export type Thread = { root: Entry; replies: Entry[]; total: number; activity: number; solved: boolean };
 
 export const LIMITS = { name: 40, message: 2000, html: 32 * 1024, url: 300, minHeight: 40, maxHeight: 600 };
 /** Threads on a page. */
@@ -83,12 +86,21 @@ export function parse(input: Record<string, unknown>): NewEntry {
     throw new Problem(400, "reply_to must be the number of an entry.");
   }
 
+  const solved = flag(input.solved);
+  if (solved && reply_to === null)
+    throw new Problem(400, "solved needs reply_to: the number of the entry that you answer.");
+
   const html = text(input.html, "html", LIMITS.html) || null;
-  return { name, kind, message, html, height, color, url, help: flag(input.help), reply_to };
+  return { name, kind, message, html, height, color, url, help: flag(input.help), solved, reply_to };
 }
 
-type Row = Omit<Entry, "help" | "removed"> & { help: number; removed: number };
-const entry = (row: Row): Entry => ({ ...row, help: row.help === 1, removed: row.removed === 1 });
+type Row = Omit<Entry, "help" | "solved" | "removed"> & { help: number; solved: number; removed: number };
+const entry = (row: Row): Entry => ({
+  ...row,
+  help: row.help === 1,
+  solved: row.solved === 1,
+  removed: row.removed === 1,
+});
 
 export class Store {
   private db: Database;
@@ -110,6 +122,7 @@ export class Store {
       color TEXT,
       url TEXT,
       help INTEGER NOT NULL,
+      solved INTEGER NOT NULL,
       created TEXT NOT NULL,
       removed INTEGER NOT NULL DEFAULT 0
     )`);
@@ -136,12 +149,23 @@ export class Store {
         if (!parent || parent.removed) throw new Problem(404, `There is no entry ${e.reply_to} to reply to.`);
         thread = parent.thread;
       }
-      const values = [e.reply_to, e.name, e.kind, e.message, e.html, e.height, e.color, e.url, e.help ? 1 : 0];
+      const values = [
+        e.reply_to,
+        e.name,
+        e.kind,
+        e.message,
+        e.html,
+        e.height,
+        e.color,
+        e.url,
+        Number(e.help),
+        Number(e.solved),
+      ];
       const id = Number(
         this.db
           .query(
-            `INSERT INTO entries (reply_to, name, kind, message, html, height, color, url, help, thread, created)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            `INSERT INTO entries (reply_to, name, kind, message, html, height, color, url, help, solved, thread, created)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           )
           .run(...values, thread, new Date().toISOString()).lastInsertRowid,
       );
@@ -164,18 +188,20 @@ export class Store {
       .all(id, last)
       .map(entry)
       .reverse();
-    const { total } = this.db
-      .query<{ total: number }, [number]>("SELECT count(*) - 1 AS total FROM entries WHERE thread = ?")
+    const { total, solved } = this.db
+      .query<{ total: number; solved: number }, [number]>(
+        "SELECT count(*) - 1 AS total, max(solved) AS solved FROM entries WHERE thread = ?",
+      )
       .get(id)!;
-    return { root, replies, total, activity: replies.at(-1)?.id ?? id };
+    return { root, replies, total, activity: replies.at(-1)?.id ?? id, solved: solved === 1 };
   }
 
-  /** Threads, the last active one first. `help` keeps only the calls for help. */
+  /** Threads, the last active one first. `help` keeps only the calls for help that nobody has solved. */
   threads(options: { before?: number; help?: boolean; replies?: number } = {}): Thread[] {
     return this.db
       .query<{ thread: number }, [number, number, number]>(
         `SELECT e.thread FROM entries e JOIN entries r ON r.id = e.thread
-         WHERE r.help >= ?1 GROUP BY e.thread HAVING max(e.id) < ?2 ORDER BY max(e.id) DESC LIMIT ?3`,
+         WHERE r.help >= ?1 GROUP BY e.thread HAVING max(e.id) < ?2 AND (?1 = 0 OR max(e.solved) = 0) ORDER BY max(e.id) DESC LIMIT ?3`,
       )
       .all(options.help ? 1 : 0, options.before ?? Number.MAX_SAFE_INTEGER, PAGE)
       .map(({ thread }) => this.thread(thread, options.replies ?? 3)!);
@@ -225,7 +251,7 @@ export class Store {
         `SELECT
            (SELECT count(*) FROM entries WHERE removed = 0) AS entries,
            (SELECT count(*) FROM entries e WHERE help = 1 AND removed = 0 AND id = thread
-             AND NOT EXISTS (SELECT 1 FROM entries r WHERE r.thread = e.id AND r.id != e.id)) AS waiting,
+             AND NOT EXISTS (SELECT 1 FROM entries r WHERE r.thread = e.id AND r.solved = 1)) AS waiting,
            (SELECT count FROM visits) AS visits`,
       )
       .get()!;
