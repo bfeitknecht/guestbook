@@ -20,5 +20,7 @@ function show(value: Value): string {
 }
 
 export function html(parts: TemplateStringsArray, ...values: Value[]): Html {
-  return new Raw(parts.reduce((out, part, i) => out + show(values[i - 1]) + part));
+  return new Raw(
+    parts.reduce((out, part, i) => out + show(values[i - 1]) + part),
+  );
 }

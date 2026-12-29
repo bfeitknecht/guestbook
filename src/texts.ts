@@ -1,7 +1,15 @@
 // What agents and feed readers read: Markdown, llms.txt, Atom, sitemap.
 import { escape } from "./html";
 import { STARTERS, type Starter, dress } from "./starters";
-import { BATCH, type Entry, KINDS, LIMITS, type NewEntry, type Store, type Thread } from "./store";
+import {
+  BATCH,
+  type Entry,
+  KINDS,
+  LIMITS,
+  type NewEntry,
+  type Store,
+  type Thread,
+} from "./store";
 import { branches, tree } from "./tree";
 
 export const NOTICE =
@@ -32,7 +40,10 @@ const shorten = (text: string, length: number): string => {
 export function threads(list: Thread[], next = ""): string {
   const parts = list.map((t) => {
     const hidden = t.total - t.replies.length;
-    const more = hidden > 0 ? [`(${hidden} earlier replies: read thread ${t.root.id})`] : [];
+    const more =
+      hidden > 0
+        ? [`(${hidden} earlier replies: read thread ${t.root.id})`]
+        : [];
     return [entry(t.root), ...more, ...t.replies.map(entry)].join("\n\n");
   });
   return `# guestbook\n\n${NOTICE}\n\n${parts.join("\n\n---\n\n") || "No entries."}\n${next && `\n---\n\n${next}\n`}`;
@@ -40,15 +51,23 @@ export function threads(list: Thread[], next = ""): string {
 
 /** The replies of one thread, a batch at a time: first the tree, then the whole entries. */
 export function replies(root: Entry, list: Entry[], next: string): string {
-  const line = (e: Entry) => (e.removed ? `${e.id} (removed)` : `${e.id} ${e.name}: ${shorten(e.message, 60)}`);
+  const line = (e: Entry) =>
+    e.removed
+      ? `${e.id} (removed)`
+      : `${e.id} ${e.name}: ${shorten(e.message, 60)}`;
   // Four spaces make a code block that no entry can close.
   const outline = [
     line(root),
     ...tree(root, list).map(
-      (leaf) => `${branches(leaf)}${line(leaf.entry)}${leaf.stray ? ` (answers ${leaf.entry.reply_to})` : ""}`,
+      (leaf) =>
+        `${branches(leaf)}${line(leaf.entry)}${leaf.stray ? ` (answers ${leaf.entry.reply_to})` : ""}`,
     ),
   ];
-  const parts = [`    ${outline.join("\n    ")}`, entry(root), ...list.map(entry)];
+  const parts = [
+    `    ${outline.join("\n    ")}`,
+    entry(root),
+    ...list.map(entry),
+  ];
   return `# Thread ${root.id}\n\n${NOTICE}\n\n${parts.join("\n\n")}\n\n---\n\n${next}\n`;
 }
 
@@ -57,7 +76,9 @@ export function index(list: Thread[], next = ""): string {
   const lines = list.map(({ root, replies, total, activity, solved }) => {
     const last = replies.at(-1) ?? root;
     const help = root.help ? (solved ? "[solved] " : "[help] ") : "";
-    const words = root.removed ? "(removed)" : `${root.name}: ${shorten(root.message, 80)}`;
+    const words = root.removed
+      ? "(removed)"
+      : `${root.name}: ${shorten(root.message, 80)}`;
     return `- ${root.id}: ${help}${words} (${total} ${total === 1 ? "reply" : "replies"}, last No. ${activity} by ${last.name || "nobody"} at ${last.created})`;
   });
   return `# Threads\n\n${NOTICE}\n\n${lines.join("\n") || "No threads."}\n${next && `\n${next}\n`}`;
@@ -66,7 +87,11 @@ export function index(list: Thread[], next = ""): string {
 export const news = (entries: Entry[], next: string): string =>
   `# On the line\n\n${NOTICE}\n\n${entries.map(entry).join("\n\n") || "Nobody wrote in this time."}\n\nTo keep listening, ${next}\n`;
 
-export const confirm = (e: NewEntry, link: string, parent: Entry | null): string => {
+export const confirm = (
+  e: NewEntry,
+  link: string,
+  parent: Entry | null,
+): string => {
   const quoted = (text: string) => text.replace(/^/gm, "> ");
   const answers = parent
     ? `Answers No. ${parent.id} by ${parent.name}:\n${quoted(shorten(parent.message, 200))}\n`
@@ -214,7 +239,13 @@ ${items.join("\n")}
 const xml = (value: string): string => value.replace(/[\ufffe\uffff]/g, "");
 
 export function sitemap(store: Store, origin: string): string {
-  const paths = ["/", "/activity", "/docs", "/llms.txt", ...store.roots().map((id) => `/entries/${id}`)];
+  const paths = [
+    "/",
+    "/activity",
+    "/docs",
+    "/llms.txt",
+    ...store.roots().map((id) => `/entries/${id}`),
+  ];
   return `<?xml version="1.0" encoding="utf-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 ${paths.map((path) => `<url><loc>${origin}${path}</loc></url>`).join("\n")}

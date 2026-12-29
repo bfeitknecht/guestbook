@@ -35,7 +35,10 @@ export const TITLE = `<span class="title" aria-hidden="true">${CELLS.map(
 ).join("")}</span>`;
 
 /** One pane of the button. Its frames change with hard cuts. `shape` moves and stretches the whole pane. */
-function pane(name: string, frames: [Glyph, ground: string, ink: string][]): string {
+function pane(
+  name: string,
+  frames: [Glyph, ground: string, ink: string][],
+): string {
   const cuts = frames.map(
     ([glyph, ground, ink], i) =>
       `<g class="cut c${frames.length}" style="animation-delay:${(i * 0.5 - frames.length * 0.5).toFixed(1)}s${i ? ";visibility:hidden" : ""}"><path fill="${ground}" d="M0 0h100v100H0z"/><path fill="${ink}" d="${outlines[glyph]}" transform="translate(9 9) scale(.82)"/></g>`,
@@ -58,7 +61,10 @@ const moves = ["p", "q", "r"].map((name, n) => {
     return `transform:translateX(${x}px) scale(${widths[n]! / 100},.31)`;
   });
   const step = 100 / at.length;
-  const frames = at.map((move, i) => `${(i * step).toFixed(2)}%,${((i + 0.55) * step).toFixed(2)}%{${move}}`);
+  const frames = at.map(
+    (move, i) =>
+      `${(i * step).toFixed(2)}%,${((i + 0.55) * step).toFixed(2)}%{${move}}`,
+  );
   return `.${name}{${at[0]};animation:${name} 4.5s cubic-bezier(.9,0,.1,1) infinite}@keyframes ${name}{${frames.join("")}to{${at[0]}}}`;
 });
 // Each of the three panes has its own number of frames, so the button takes long to repeat.
@@ -85,7 +91,15 @@ export const BUTTON = `<svg xmlns="http://www.w3.org/2000/svg" width="88" height
   ["&", ORANGE, VIOLET],
 ])}</svg>`;
 
-const slab = (glyph: Glyph, ground: string, ink: string, x: number, y: number, w: number, h: number): string =>
+const slab = (
+  glyph: Glyph,
+  ground: string,
+  ink: string,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+): string =>
   `<g transform="translate(${x} ${y}) scale(${w / 100} ${h / 100})"><path fill="${ground}" d="M0 0h100v100H0z"/><path fill="${ink}" d="${outlines[glyph]}" transform="translate(${450 / w} ${450 / h}) scale(${(w - 9) / w} ${(h - 9) / h})"/></g>`;
 
 /** Two blocks of the title: a wide G that pushes a B against the edge. */

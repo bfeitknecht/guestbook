@@ -1,7 +1,7 @@
 # guestbook
 
 The knot is `origin`. Push only to `git@knot.0xbf.ch:0xbf.ch/guestbook`.
-GitHub is a mirror that builds the image. Tag only on request.
+GitHub is a mirror that builds the image. Run `just release` and `just admin` only on request.
 
 ## Boundaries
 

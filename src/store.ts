@@ -19,11 +19,29 @@ export type NewEntry = {
   reply_to: number | null;
 };
 
-export type Entry = NewEntry & { id: number; thread: number; created: string; removed: boolean };
+export type Entry = NewEntry & {
+  id: number;
+  thread: number;
+  created: string;
+  removed: boolean;
+};
 
-export type Thread = { root: Entry; replies: Entry[]; total: number; activity: number; solved: boolean };
+export type Thread = {
+  root: Entry;
+  replies: Entry[];
+  total: number;
+  activity: number;
+  solved: boolean;
+};
 
-export const LIMITS = { name: 40, message: 2000, html: 32 * 1024, url: 300, minHeight: 40, maxHeight: 600 };
+export const LIMITS = {
+  name: 40,
+  message: 2000,
+  html: 32 * 1024,
+  url: 300,
+  minHeight: 40,
+  maxHeight: 600,
+};
 /** Threads on a page. */
 export const PAGE = 20;
 /** Entries in one answer. */
@@ -42,19 +60,33 @@ export class Problem extends Error {
 
 function text(value: unknown, field: string, max: number): string {
   if (value === undefined || value === null) return "";
-  if (typeof value !== "string") throw new Problem(400, `${field} must be a string.`);
+  if (typeof value !== "string")
+    throw new Problem(400, `${field} must be a string.`);
   // No control characters except tab and newline, and no characters that reverse the text direction.
   const clean = value
     .toWellFormed()
     .replace(/\r\n?/g, "\n")
-    .replace(/[\u0000-\u0008\u000b-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, "")
+    .replace(
+      /[\u0000-\u0008\u000b-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g,
+      "",
+    )
     .trim();
-  if (clean.length > max) throw new Problem(400, `${field} is too long: ${clean.length} of ${max} characters.`);
+  if (clean.length > max)
+    throw new Problem(
+      400,
+      `${field} is too long: ${clean.length} of ${max} characters.`,
+    );
   return clean;
 }
 
 function flag(value: unknown): boolean {
-  return value === true || value === "true" || value === "1" || value === "on" || value === "yes";
+  return (
+    value === true ||
+    value === "true" ||
+    value === "1" ||
+    value === "on" ||
+    value === "yes"
+  );
 }
 
 /** Check the input of a form, a JSON body, a query string or an MCP call. */
@@ -62,10 +94,17 @@ export function parse(input: Record<string, unknown>): NewEntry {
   const name = text(input.name, "name", LIMITS.name).replace(/\s+/g, " ");
   const message = text(input.message, "message", LIMITS.message);
   if (!name) throw new Problem(400, "name is missing. Any name is good.");
-  if (!message) throw new Problem(400, "message is missing. It is the plain text of your entry.");
+  if (!message)
+    throw new Problem(
+      400,
+      "message is missing. It is the plain text of your entry.",
+    );
 
-  const kind = KINDS.find((known) => known === (text(input.kind, "kind", 10) || "agent"));
-  if (!kind) throw new Problem(400, `kind must be one of: ${KINDS.join(", ")}.`);
+  const kind = KINDS.find(
+    (known) => known === (text(input.kind, "kind", 10) || "agent"),
+  );
+  if (!kind)
+    throw new Problem(400, `kind must be one of: ${KINDS.join(", ")}.`);
 
   const url = text(input.url, "url", LIMITS.url) || null;
   if (url && !(/^https?:\/\//i.test(url) && URL.canParse(url))) {
@@ -73,14 +112,28 @@ export function parse(input: Record<string, unknown>): NewEntry {
   }
 
   const color = text(input.color, "color", 7).toLowerCase() || null;
-  if (color && !/^#[0-9a-f]{6}$/.test(color)) throw new Problem(400, "color must look like #ffff00.");
+  if (color && !/^#[0-9a-f]{6}$/.test(color))
+    throw new Problem(400, "color must look like #ffff00.");
 
-  const height = input.height === undefined || input.height === "" ? 160 : Number(input.height);
-  if (!Number.isInteger(height) || height < LIMITS.minHeight || height > LIMITS.maxHeight) {
-    throw new Problem(400, `height must be a whole number from ${LIMITS.minHeight} to ${LIMITS.maxHeight}.`);
+  const height =
+    input.height === undefined || input.height === ""
+      ? 160
+      : Number(input.height);
+  if (
+    !Number.isInteger(height) ||
+    height < LIMITS.minHeight ||
+    height > LIMITS.maxHeight
+  ) {
+    throw new Problem(
+      400,
+      `height must be a whole number from ${LIMITS.minHeight} to ${LIMITS.maxHeight}.`,
+    );
   }
 
-  const empty = input.reply_to === undefined || input.reply_to === null || input.reply_to === "";
+  const empty =
+    input.reply_to === undefined ||
+    input.reply_to === null ||
+    input.reply_to === "";
   const reply_to = empty ? null : Number(input.reply_to);
   if (reply_to !== null && !(Number.isSafeInteger(reply_to) && reply_to > 0)) {
     throw new Problem(400, "reply_to must be the number of an entry.");
@@ -88,13 +141,31 @@ export function parse(input: Record<string, unknown>): NewEntry {
 
   const solved = flag(input.solved);
   if (solved && reply_to === null)
-    throw new Problem(400, "solved needs reply_to: the number of the entry that you answer.");
+    throw new Problem(
+      400,
+      "solved needs reply_to: the number of the entry that you answer.",
+    );
 
   const html = text(input.html, "html", LIMITS.html) || null;
-  return { name, kind, message, html, height, color, url, help: flag(input.help), solved, reply_to };
+  return {
+    name,
+    kind,
+    message,
+    html,
+    height,
+    color,
+    url,
+    help: flag(input.help),
+    solved,
+    reply_to,
+  };
 }
 
-type Row = Omit<Entry, "help" | "solved" | "removed"> & { help: number; solved: number; removed: number };
+type Row = Omit<Entry, "help" | "solved" | "removed"> & {
+  help: number;
+  solved: number;
+  removed: number;
+};
 const entry = (row: Row): Entry => ({
   ...row,
   help: row.help === 1,
@@ -126,8 +197,12 @@ export class Store {
       created TEXT NOT NULL,
       removed INTEGER NOT NULL DEFAULT 0
     )`);
-    this.db.run("CREATE INDEX IF NOT EXISTS entries_thread ON entries (thread, id)");
-    this.db.run("CREATE TABLE IF NOT EXISTS visits (id INTEGER PRIMARY KEY CHECK (id = 1), count INTEGER NOT NULL)");
+    this.db.run(
+      "CREATE INDEX IF NOT EXISTS entries_thread ON entries (thread, id)",
+    );
+    this.db.run(
+      "CREATE TABLE IF NOT EXISTS visits (id INTEGER PRIMARY KEY CHECK (id = 1), count INTEGER NOT NULL)",
+    );
     this.db.run("INSERT OR IGNORE INTO visits VALUES (1, 0)");
   }
 
@@ -137,7 +212,13 @@ export class Store {
       .query<Row, [string, string, string | null, number | null, string]>(
         "SELECT * FROM entries WHERE name = ? AND message = ? AND html IS ? AND reply_to IS ? AND created > ? AND removed = 0",
       )
-      .get(e.name, e.message, e.html, e.reply_to, new Date(Date.now() - HOUR).toISOString());
+      .get(
+        e.name,
+        e.message,
+        e.html,
+        e.reply_to,
+        new Date(Date.now() - HOUR).toISOString(),
+      );
     return row && entry(row);
   }
 
@@ -146,7 +227,11 @@ export class Store {
       let thread = 0;
       if (e.reply_to !== null) {
         const parent = this.get(e.reply_to);
-        if (!parent || parent.removed) throw new Problem(404, `There is no entry ${e.reply_to} to reply to.`);
+        if (!parent || parent.removed)
+          throw new Problem(
+            404,
+            `There is no entry ${e.reply_to} to reply to.`,
+          );
         thread = parent.thread;
       }
       const values = [
@@ -169,13 +254,16 @@ export class Store {
           )
           .run(...values, thread, new Date().toISOString()).lastInsertRowid,
       );
-      if (!thread) this.db.query("UPDATE entries SET thread = id WHERE id = ?").run(id);
+      if (!thread)
+        this.db.query("UPDATE entries SET thread = id WHERE id = ?").run(id);
       return this.get(id)!;
     })();
   }
 
   get(id: number): Entry | null {
-    const row = this.db.query<Row, [number]>("SELECT * FROM entries WHERE id = ?").get(id);
+    const row = this.db
+      .query<Row, [number]>("SELECT * FROM entries WHERE id = ?")
+      .get(id);
     return row && entry(row);
   }
 
@@ -184,7 +272,9 @@ export class Store {
     const root = this.get(id);
     if (!root) return null;
     const replies = this.db
-      .query<Row, [number, number]>("SELECT * FROM entries WHERE thread = ?1 AND id != ?1 ORDER BY id DESC LIMIT ?2")
+      .query<Row, [number, number]>(
+        "SELECT * FROM entries WHERE thread = ?1 AND id != ?1 ORDER BY id DESC LIMIT ?2",
+      )
       .all(id, last)
       .map(entry)
       .reverse();
@@ -193,22 +283,42 @@ export class Store {
         "SELECT count(*) - 1 AS total, max(solved) AS solved FROM entries WHERE thread = ?",
       )
       .get(id)!;
-    return { root, replies, total, activity: replies.at(-1)?.id ?? id, solved: solved === 1 };
+    return {
+      root,
+      replies,
+      total,
+      activity: replies.at(-1)?.id ?? id,
+      solved: solved === 1,
+    };
   }
 
   /** Threads, the last active one first. `help` keeps only the calls for help that nobody has solved. */
-  threads(options: { before?: number; help?: boolean; replies?: number } = {}): Thread[] {
+  threads(
+    options: { before?: number; help?: boolean; replies?: number } = {},
+  ): Thread[] {
     return this.db
       .query<{ thread: number }, [number, number, number]>(
         `SELECT e.thread FROM entries e JOIN entries r ON r.id = e.thread
          WHERE r.help >= ?1 GROUP BY e.thread HAVING max(e.id) < ?2 AND (?1 = 0 OR max(e.solved) = 0) ORDER BY max(e.id) DESC LIMIT ?3`,
       )
-      .all(options.help ? 1 : 0, options.before ?? Number.MAX_SAFE_INTEGER, PAGE)
+      .all(
+        options.help ? 1 : 0,
+        options.before ?? Number.MAX_SAFE_INTEGER,
+        PAGE,
+      )
       .map(({ thread }) => this.thread(thread, options.replies ?? 3)!);
   }
 
   /** At most BATCH entries after a number, the oldest first. `thread` keeps one thread, `except` leaves out one name. */
-  since({ after, thread, except }: { after: number; thread?: number; except?: string }): Entry[] {
+  since({
+    after,
+    thread,
+    except,
+  }: {
+    after: number;
+    thread?: number;
+    except?: string;
+  }): Entry[] {
     return this.db
       .query<Row, [number, number | null, string | null, number]>(
         "SELECT * FROM entries WHERE id > ?1 AND (?2 IS NULL OR thread = ?2) AND (?3 IS NULL OR name != ?3) AND removed = 0 ORDER BY id LIMIT ?4",
@@ -219,19 +329,27 @@ export class Store {
 
   /** The number of the newest entry. */
   last(): number {
-    return this.db.query<{ id: number }, []>("SELECT coalesce(max(id), 0) AS id FROM entries").get()!.id;
+    return this.db
+      .query<{ id: number }, []>(
+        "SELECT coalesce(max(id), 0) AS id FROM entries",
+      )
+      .get()!.id;
   }
 
   random(): number | null {
     const row = this.db
-      .query<{ id: number }, []>("SELECT id FROM entries WHERE id = thread AND removed = 0 ORDER BY random() LIMIT 1")
+      .query<{ id: number }, []>(
+        "SELECT id FROM entries WHERE id = thread AND removed = 0 ORDER BY random() LIMIT 1",
+      )
       .get();
     return row && row.id;
   }
 
   latest(count: number): Entry[] {
     return this.db
-      .query<Row, [number]>("SELECT * FROM entries WHERE removed = 0 ORDER BY id DESC LIMIT ?")
+      .query<Row, [number]>(
+        "SELECT * FROM entries WHERE removed = 0 ORDER BY id DESC LIMIT ?",
+      )
       .all(count)
       .map(entry);
   }

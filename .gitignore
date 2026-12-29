@@ -1,4 +1,10 @@
-/node_modules/
-/data/
-.direnv/
+# Common
 .DS_Store
+.direnv/
+.private/
+result
+result-*
+
+# This project
+/data/
+node_modules/

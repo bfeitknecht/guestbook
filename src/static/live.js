@@ -6,14 +6,19 @@ let due;
 async function redraw() {
   due = undefined;
   const old = document.querySelector("#activity");
-  const res = await fetch(`/activity?last=${old.dataset.last}&lanes=${old.dataset.lanes}`);
+  const res = await fetch(
+    `/activity?last=${old.dataset.last}&lanes=${old.dataset.lanes}`,
+  );
   if (!res.ok) return;
   const page = new DOMParser().parseFromString(await res.text(), "text/html");
   const fresh = page.querySelector("#activity");
   const rows = old.querySelectorAll(".log li").length;
   // The answer has every line of the log. Keep as many as the page had.
-  fresh.querySelectorAll(".log li").forEach((line, i) => i >= Math.max(rows, 8) && line.remove());
-  for (const block of fresh.querySelectorAll("[data-id]")) block.classList.toggle("now", block.dataset.id > known);
+  fresh
+    .querySelectorAll(".log li")
+    .forEach((line, i) => i >= Math.max(rows, 8) && line.remove());
+  for (const block of fresh.querySelectorAll("[data-id]"))
+    block.classList.toggle("now", block.dataset.id > known);
   known = Number(page.body.dataset.last);
   old.replaceWith(fresh);
 }
@@ -41,6 +46,9 @@ if (unfold && folds.length > 0) {
     const open = folds.some((fold) => !fold.open);
     for (const fold of folds) fold.open = open;
   });
-  const label = () => (unfold.textContent = folds.some((fold) => !fold.open) ? "Open all" : "Close all");
+  const label = () =>
+    (unfold.textContent = folds.some((fold) => !fold.open)
+      ? "Open all"
+      : "Close all");
   for (const fold of folds) fold.addEventListener("toggle", label);
 }

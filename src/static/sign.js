@@ -31,7 +31,8 @@ starters.hidden = false;
 
 let timer;
 form.addEventListener("input", (event) => {
-  if (![html, height].includes(event.target) && event.target.name !== "color") return;
+  if (![html, height].includes(event.target) && event.target.name !== "color")
+    return;
   clearTimeout(timer);
   timer = setTimeout(show, 300);
 });

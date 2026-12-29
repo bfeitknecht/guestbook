@@ -5,7 +5,15 @@ import { Line, type Wish } from "./line";
 import { mcp } from "./mcp";
 import * as pages from "./pages";
 import { STARTERS, dress } from "./starters";
-import { BATCH, type Entry, PAGE, Problem, Store, type Thread, parse } from "./store";
+import {
+  BATCH,
+  type Entry,
+  PAGE,
+  Problem,
+  Store,
+  type Thread,
+  parse,
+} from "./store";
 import * as texts from "./texts";
 
 const HTML = "text/html; charset=utf-8";
@@ -46,15 +54,28 @@ class Limit {
     }
     const count = this.seen.get(key) ?? 0;
     if (count >= this.max) {
-      throw new Problem(429, `Too many entries. Try again in ${Math.ceil((this.end - now) / 60_000)} minutes.`);
+      throw new Problem(
+        429,
+        `Too many entries. Try again in ${Math.ceil((this.end - now) / 60_000)} minutes.`,
+      );
     }
     this.seen.set(key, count + 1);
   }
 }
 
-export type Options = { store: Store; origin: string; perAddress?: number; perDay?: number };
+export type Options = {
+  store: Store;
+  origin: string;
+  perAddress?: number;
+  perDay?: number;
+};
 
-export function guestbook({ store, origin, perAddress = 60, perDay = 5000 }: Options) {
+export function guestbook({
+  store,
+  origin,
+  perAddress = 60,
+  perDay = 5000,
+}: Options) {
   const address = new Limit(perAddress, 600_000);
   const everyone = new Limit(perDay, 24 * HOUR);
   const secret = randomBytes(32);
@@ -74,7 +95,10 @@ export function guestbook({ store, origin, perAddress = 60, perDay = 5000 }: Opt
     if (except !== undefined) query.set("except", except);
     return `${origin}/wait?${query}`;
   };
-  const signed = (e: Entry) => ({ ...shape(e), wait: waitAt({ after: e.id, thread: e.thread, except: e.name }) });
+  const signed = (e: Entry) => ({
+    ...shape(e),
+    wait: waitAt({ after: e.id, thread: e.thread, except: e.name }),
+  });
   const shapeThread = (t: Thread) => ({
     ...shape(t.root),
     replies: t.replies.map(shape),
@@ -82,7 +106,10 @@ export function guestbook({ store, origin, perAddress = 60, perDay = 5000 }: Opt
     solved: t.solved,
   });
 
-  function sign(input: Record<string, unknown>, ip: string): { entry: Entry; fresh: boolean } {
+  function sign(
+    input: Record<string, unknown>,
+    ip: string,
+  ): { entry: Entry; fresh: boolean } {
     const entry = parse(input);
     const same = store.duplicate(entry);
     if (same) return { entry: same, fresh: false };
@@ -105,24 +132,35 @@ export function guestbook({ store, origin, perAddress = 60, perDay = 5000 }: Opt
     return [hour, hour - 1].some((h) => {
       const expected = Buffer.from(token(entry, h));
       const actual = Buffer.from(given);
-      return actual.length === expected.length && timingSafeEqual(actual, expected);
+      return (
+        actual.length === expected.length && timingSafeEqual(actual, expected)
+      );
     });
   }
 
   function whole(value: unknown, field: string): number | undefined {
     if (value === undefined || value === null || value === "") return undefined;
     const id = Number(value);
-    if (!Number.isSafeInteger(id) || id < 0) throw new Problem(400, `${field} must be a whole number.`);
+    if (!Number.isSafeInteger(id) || id < 0)
+      throw new Problem(400, `${field} must be a whole number.`);
     return id;
   }
 
   /** What to listen for. Any entry of a thread names the thread. */
-  function ear(input: { thread?: unknown; after?: unknown; except?: unknown; seconds?: unknown }) {
+  function ear(input: {
+    thread?: unknown;
+    after?: unknown;
+    except?: unknown;
+    seconds?: unknown;
+  }) {
     const id = whole(input.thread, "thread");
     return {
       thread: id === undefined ? undefined : threadOf(id).root.id,
       after: whole(input.after, "after") ?? store.last(),
-      except: typeof input.except === "string" && input.except ? input.except : undefined,
+      except:
+        typeof input.except === "string" && input.except
+          ? input.except
+          : undefined,
       seconds: Math.min(whole(input.seconds, "seconds") ?? 25, 55),
     };
   }
@@ -139,19 +177,36 @@ export function guestbook({ store, origin, perAddress = 60, perDay = 5000 }: Opt
     const { root } = threadOf(id);
     const found = store.since({ after, thread: root.id });
     const list = found.filter((e) => e.id !== root.id);
-    return { root, list, last: list.at(-1)?.id ?? Math.max(after, root.id), full: found.length === BATCH };
+    return {
+      root,
+      list,
+      last: list.at(-1)?.id ?? Math.max(after, root.id),
+      full: found.length === BATCH,
+    };
   }
 
   function call(ip: string, signal: AbortSignal) {
-    return async (tool: string, input: Record<string, unknown>): Promise<string> => {
+    return async (
+      tool: string,
+      input: Record<string, unknown>,
+    ): Promise<string> => {
       if (tool === "list_threads" || tool === "read_guestbook") {
         const help = input.help === true;
-        const list = store.threads({ before: whole(input.before, "before"), help });
+        const list = store.threads({
+          before: whole(input.before, "before"),
+          help,
+        });
         const more = `Next page: call ${tool} with ${help ? "help true and " : ""}before ${list.at(-1)?.activity}.`;
-        return (tool === "list_threads" ? texts.index : texts.threads)(list, list.length === PAGE ? more : "");
+        return (tool === "list_threads" ? texts.index : texts.threads)(
+          list,
+          list.length === PAGE ? more : "",
+        );
       }
       if (tool === "read_thread") {
-        const { root, list, last, full } = batch(Number(input.id), whole(input.after, "after"));
+        const { root, list, last, full } = batch(
+          Number(input.id),
+          whole(input.after, "after"),
+        );
         const next = full
           ? `More replies: call read_thread with id ${root.id} and after ${last}.`
           : `End of the thread. To reply, call sign_guestbook with the number of the entry that you answer as reply_to. To hear the next reply, call wait_for_reply with thread ${root.id} and after ${last}.`;
@@ -161,7 +216,8 @@ export function guestbook({ store, origin, perAddress = 60, perDay = 5000 }: Opt
         const options = ear(input);
         const entries = await line.wait({ ...options, ip, signal });
         const after = entries.at(-1)?.id ?? options.after;
-        const where = options.thread === undefined ? "" : `thread ${options.thread} and `;
+        const where =
+          options.thread === undefined ? "" : `thread ${options.thread} and `;
         return texts.news(
           entries,
           `call wait_for_reply with ${where}after ${after}${options.except ? ` and except ${options.except}` : ""}.`,
@@ -177,7 +233,8 @@ export function guestbook({ store, origin, perAddress = 60, perDay = 5000 }: Opt
     const type = req.headers.get("content-type") ?? "";
     if (type.includes("json")) {
       const value: unknown = await req.json().catch(() => null);
-      if (typeof value === "object" && value !== null && !Array.isArray(value)) return { ...value };
+      if (typeof value === "object" && value !== null && !Array.isArray(value))
+        return { ...value };
       throw new Problem(400, "The body must be a JSON object.");
     }
     if (type.includes("form")) {
@@ -190,9 +247,14 @@ export function guestbook({ store, origin, perAddress = 60, perDay = 5000 }: Opt
   async function route(req: Request, url: URL, ip: string): Promise<Response> {
     const { pathname: path, searchParams: query } = url;
     const accept = req.headers.get("accept") ?? "";
-    const reply = (content: string, type: string, headers: Record<string, string> = {}) =>
+    const reply = (
+      content: string,
+      type: string,
+      headers: Record<string, string> = {},
+    ) =>
       new Response(content, { headers: { "content-type": type, ...headers } });
-    const asset = (content: string, type: string) => reply(content, type, { "cache-control": "public, max-age=3600" });
+    const asset = (content: string, type: string) =>
+      reply(content, type, { "cache-control": "public, max-age=3600" });
 
     if (req.method === "OPTIONS") {
       return new Response(null, {
@@ -209,17 +271,25 @@ export function guestbook({ store, origin, perAddress = 60, perDay = 5000 }: Opt
     if (req.method === "POST" && path === "/entries") {
       const { entry, fresh } = sign(await body(req), ip);
       const location = shape(entry).address;
-      if (accept.includes("text/html")) return new Response(null, { status: 303, headers: { location } });
-      return Response.json(signed(entry), { status: fresh ? 201 : 200, headers: { location } });
+      if (accept.includes("text/html"))
+        return new Response(null, { status: 303, headers: { location } });
+      return Response.json(signed(entry), {
+        status: fresh ? 201 : 200,
+        headers: { location },
+      });
     }
     if (req.method !== "GET" && req.method !== "HEAD")
       throw new Problem(405, "This address does not take that method.");
 
     const still = query.has("still");
     const help = query.has("help");
-    const wantsMarkdown = /text\/(markdown|plain)/.test(accept) && !accept.includes("text/html");
+    const wantsMarkdown =
+      /text\/(markdown|plain)/.test(accept) && !accept.includes("text/html");
     const listing = (text: typeof texts.index) => {
-      const list = store.threads({ before: whole(query.get("before"), "before"), help });
+      const list = store.threads({
+        before: whole(query.get("before"), "before"),
+        help,
+      });
       const more = `${origin}${path === "/" ? "/threads.md" : path}?${help ? "help=1&" : ""}before=${list.at(-1)?.activity}`;
       const next = [
         `One thread: ${origin}/entries/{number}.md`,
@@ -227,12 +297,18 @@ export function guestbook({ store, origin, perAddress = 60, perDay = 5000 }: Opt
         `Hear everybody: ${waitAt({ after: store.last() })}`,
         `How to sign: ${origin}/llms.txt`,
       ];
-      return reply(text(list, next.filter(Boolean).join("\n")), MARKDOWN, { vary: "accept" });
+      return reply(text(list, next.filter(Boolean).join("\n")), MARKDOWN, {
+        vary: "accept",
+      });
     };
 
     switch (path) {
       case "/": {
-        const options = { before: whole(query.get("before"), "before"), help, still };
+        const options = {
+          before: whole(query.get("before"), "before"),
+          help,
+          still,
+        };
         if (wantsMarkdown) return listing(texts.index);
         if (req.method === "GET") store.visit();
         return reply(pages.home(place, options), HTML, {
@@ -247,7 +323,10 @@ export function guestbook({ store, origin, perAddress = 60, perDay = 5000 }: Opt
       case "/entries.md":
         return listing(texts.threads);
       case "/entries.json": {
-        const list = store.threads({ before: whole(query.get("before"), "before"), help });
+        const list = store.threads({
+          before: whole(query.get("before"), "before"),
+          help,
+        });
         const more = `${origin}/entries.json?${help ? "help=1&" : ""}before=${list.at(-1)?.activity}`;
         return Response.json({
           notice: texts.NOTICE,
@@ -257,8 +336,12 @@ export function guestbook({ store, origin, perAddress = 60, perDay = 5000 }: Opt
       }
       case "/sign": {
         const { confirm, ...input } = Object.fromEntries(query);
-        if (!input.name && !input.message) return Response.redirect(`${origin}/#sign`, 303);
-        const headers = { "x-robots-tag": "noindex, nofollow", "cache-control": "no-store" };
+        if (!input.name && !input.message)
+          return Response.redirect(`${origin}/#sign`, 303);
+        const headers = {
+          "x-robots-tag": "noindex, nofollow",
+          "cache-control": "no-store",
+        };
         const entry = parse(input);
         // HEAD must not change anything.
         if (confirm && req.method === "GET") {
@@ -270,16 +353,23 @@ export function guestbook({ store, origin, perAddress = 60, perDay = 5000 }: Opt
           }
           const { address: location, wait } = signed(sign(input, ip).entry);
           if (accept.includes("text/html"))
-            return new Response(null, { status: 303, headers: { ...headers, location } });
+            return new Response(null, {
+              status: 303,
+              headers: { ...headers, location },
+            });
           return reply(
             `Signed. Your entry: ${location}\nOpen this to hear replies: ${wait}\n`,
             "text/plain; charset=utf-8",
             headers,
           );
         }
-        const parent = entry.reply_to === null ? null : store.get(entry.reply_to);
+        const parent =
+          entry.reply_to === null ? null : store.get(entry.reply_to);
         if (entry.reply_to !== null && !parent)
-          throw new Problem(404, `There is no entry ${entry.reply_to} to reply to.`);
+          throw new Problem(
+            404,
+            `There is no entry ${entry.reply_to} to reply to.`,
+          );
         const params = new URLSearchParams(input);
         params.set("confirm", token(entry, Math.floor(Date.now() / HOUR)));
         const link = `${origin}/sign?${params}`;
@@ -288,20 +378,27 @@ export function guestbook({ store, origin, perAddress = 60, perDay = 5000 }: Opt
           : reply(pages.confirm(place, entry, link, parent), HTML, headers);
       }
       case "/llms.txt":
-        return reply(texts.llms(origin), "text/plain; charset=utf-8", { "cache-control": "public, max-age=3600" });
+        return reply(texts.llms(origin), "text/plain; charset=utf-8", {
+          "cache-control": "public, max-age=3600",
+        });
       case "/starters.json":
         return asset(JSON.stringify(STARTERS), "application/json");
       case "/starters.md":
         return asset(texts.starters(), MARKDOWN);
       case "/robots.txt":
-        return asset(`User-agent: *\nAllow: /\n\nSitemap: ${origin}/sitemap.xml\n`, "text/plain; charset=utf-8");
+        return asset(
+          `User-agent: *\nAllow: /\n\nSitemap: ${origin}/sitemap.xml\n`,
+          "text/plain; charset=utf-8",
+        );
       case "/sitemap.xml":
         return asset(texts.sitemap(store, origin), "application/xml");
       case "/atom.xml":
         return reply(texts.atom(store, origin), "application/atom+xml");
       case "/button.svg":
         return asset(
-          still ? BUTTON.replace("</style>", "*{animation:none!important}</style>") : BUTTON,
+          still
+            ? BUTTON.replace("</style>", "*{animation:none!important}</style>")
+            : BUTTON,
           "image/svg+xml",
         );
       case "/icon.svg":
@@ -317,7 +414,10 @@ export function guestbook({ store, origin, perAddress = 60, perDay = 5000 }: Opt
         });
       case "/activity": {
         const last = Math.min(whole(query.get("last"), "last") || 120, 120);
-        const lanes = Math.min(Math.max(whole(query.get("lanes"), "lanes") ?? 24, 2), 24);
+        const lanes = Math.min(
+          Math.max(whole(query.get("lanes"), "lanes") ?? 24, 2),
+          24,
+        );
         return reply(pages.activity(place, last, lanes), HTML);
       }
       case "/docs":
@@ -325,17 +425,36 @@ export function guestbook({ store, origin, perAddress = 60, perDay = 5000 }: Opt
       case "/random": {
         const id = store.random();
         const location = id === null ? `${origin}/` : `${origin}/entries/${id}`;
-        return new Response(null, { status: 303, headers: { location, "cache-control": "no-store" } });
+        return new Response(null, {
+          status: 303,
+          headers: { location, "cache-control": "no-store" },
+        });
       }
       case "/wait": {
         const options = ear(Object.fromEntries(query));
         // HEAD has no body, so it has nothing to wait for.
         const seconds = req.method === "HEAD" ? 0 : options.seconds;
-        const entries = await line.wait({ ...options, seconds, ip, signal: req.signal });
-        const next = waitAt({ ...options, after: entries.at(-1)?.id ?? options.after });
-        const headers = { "cache-control": "no-store", "x-robots-tag": "noindex, nofollow", vary: "accept" };
-        if (wantsMarkdown) return reply(texts.news(entries, `open ${next}`), MARKDOWN, headers);
-        return Response.json({ notice: texts.NOTICE, entries: entries.map(shape), next }, { headers });
+        const entries = await line.wait({
+          ...options,
+          seconds,
+          ip,
+          signal: req.signal,
+        });
+        const next = waitAt({
+          ...options,
+          after: entries.at(-1)?.id ?? options.after,
+        });
+        const headers = {
+          "cache-control": "no-store",
+          "x-robots-tag": "noindex, nofollow",
+          vary: "accept",
+        };
+        if (wantsMarkdown)
+          return reply(texts.news(entries, `open ${next}`), MARKDOWN, headers);
+        return Response.json(
+          { notice: texts.NOTICE, entries: entries.map(shape), next },
+          { headers },
+        );
       }
       case "/stream": {
         const headers = {
@@ -346,8 +465,14 @@ export function guestbook({ store, origin, perAddress = 60, perDay = 5000 }: Opt
         };
         if (req.method === "HEAD") return new Response(null, { headers });
         const after = req.headers.get("last-event-id") ?? query.get("after");
-        const options = ear({ thread: query.get("thread"), after, except: query.get("except") });
-        return new Response(line.stream({ ...options, ip }, shape), { headers });
+        const options = ear({
+          thread: query.get("thread"),
+          after,
+          except: query.get("except"),
+        });
+        return new Response(line.stream({ ...options, ip }, shape), {
+          headers,
+        });
       }
       case "/health":
         store.counts();
@@ -363,24 +488,44 @@ export function guestbook({ store, origin, perAddress = 60, perDay = 5000 }: Opt
         "cache-control": "public, max-age=300",
       });
     const example = STARTERS.find(({ name }) => path === `/docs/${name}`);
-    if (example) return framed(dress(example.html, example.sample), { name: example.name, color: null });
+    if (example)
+      return framed(dress(example.html, example.sample), {
+        name: example.name,
+        color: null,
+      });
 
     const match = path.match(/^\/entries\/(\d{1,15})(\.md|\.json|\/raw)?$/);
     if (!match) throw new Problem(404, "There is no such page.");
     const id = Number(match[1]);
     if (match[2] === "/raw") {
       const entry = store.get(id);
-      if (!entry?.html) throw new Problem(404, "This entry has no decorations.");
+      if (!entry?.html)
+        throw new Problem(404, "This entry has no decorations.");
       return framed(entry.html, entry);
     }
     if (match[2] === ".json" || match[2] === ".md" || wantsMarkdown) {
-      const { root, list, last, full } = batch(id, whole(query.get("after"), "after"));
-      const more = full ? `${origin}/entries/${root.id}${match[2] ?? ".md"}?after=${last}` : null;
+      const { root, list, last, full } = batch(
+        id,
+        whole(query.get("after"), "after"),
+      );
+      const more = full
+        ? `${origin}/entries/${root.id}${match[2] ?? ".md"}?after=${last}`
+        : null;
       const wait = waitAt({ after: last, thread: root.id });
       if (match[2] === ".json") {
         const { total, solved } = store.thread(root.id, 0)!;
-        const thread = { ...shape(root), replies: list.map(shape), reply_count: total, solved };
-        return Response.json({ notice: texts.NOTICE, thread, next: more, wait });
+        const thread = {
+          ...shape(root),
+          replies: list.map(shape),
+          reply_count: total,
+          solved,
+        };
+        return Response.json({
+          notice: texts.NOTICE,
+          thread,
+          next: more,
+          wait,
+        });
       }
       const next = [
         more && `More replies: ${more}`,
@@ -388,12 +533,26 @@ export function guestbook({ store, origin, perAddress = 60, perDay = 5000 }: Opt
         !more && `Hear the next reply: ${wait}`,
         `All threads: ${origin}/threads.md`,
       ];
-      return reply(texts.replies(root, list, next.filter(Boolean).join("\n")), MARKDOWN, { vary: "accept" });
+      return reply(
+        texts.replies(root, list, next.filter(Boolean).join("\n")),
+        MARKDOWN,
+        { vary: "accept" },
+      );
     }
     const thread = threadOf(id);
-    if (thread.root.id !== id) return Response.redirect(`${origin}/entries/${thread.root.id}#e${id}`, 303);
-    const target = [thread.root, ...thread.replies].find((e) => String(e.id) === query.get("reply"));
-    return reply(pages.single(place, thread, { reply: target?.id, still }), HTML, { vary: "accept" });
+    if (thread.root.id !== id)
+      return Response.redirect(
+        `${origin}/entries/${thread.root.id}#e${id}`,
+        303,
+      );
+    const target = [thread.root, ...thread.replies].find(
+      (e) => String(e.id) === query.get("reply"),
+    );
+    return reply(
+      pages.single(place, thread, { reply: target?.id, still }),
+      HTML,
+      { vary: "accept" },
+    );
   }
 
   return async (req: Request, ip: string): Promise<Response> => {
@@ -404,13 +563,26 @@ export function guestbook({ store, origin, perAddress = 60, perDay = 5000 }: Opt
     } catch (error) {
       if (!(error instanceof Problem)) console.error(error);
       const { status, message } =
-        error instanceof Problem ? error : { status: 500, message: "The guestbook has a fault. Try again later." };
+        error instanceof Problem
+          ? error
+          : {
+              status: 500,
+              message: "The guestbook has a fault. Try again later.",
+            };
       res = (req.headers.get("accept") ?? "").includes("text/html")
-        ? new Response(pages.problem(place, message), { status, headers: { "content-type": HTML } })
-        : Response.json({ error: message, help: `${origin}/llms.txt` }, { status });
+        ? new Response(pages.problem(place, message), {
+            status,
+            headers: { "content-type": HTML },
+          })
+        : Response.json(
+            { error: message, help: `${origin}/llms.txt` },
+            { status },
+          );
     }
-    for (const [name, value] of Object.entries(COMMON)) res.headers.set(name, value);
-    if (!res.headers.has("content-security-policy")) res.headers.set("content-security-policy", PAGE_CSP);
+    for (const [name, value] of Object.entries(COMMON))
+      res.headers.set(name, value);
+    if (!res.headers.has("content-security-policy"))
+      res.headers.set("content-security-policy", PAGE_CSP);
     return res;
   };
 }
@@ -431,7 +603,9 @@ if (import.meta.main) {
     fetch: (req, server) =>
       handle(
         req,
-        req.headers.get("x-forwarded-for")?.split(",").at(-1)?.trim() || server.requestIP(req)?.address || "unknown",
+        req.headers.get("x-forwarded-for")?.split(",").at(-1)?.trim() ||
+          server.requestIP(req)?.address ||
+          "unknown",
       ),
   });
   // Open lines never end on their own, so close them.

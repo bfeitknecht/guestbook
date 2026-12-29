@@ -19,16 +19,21 @@ export const PALETTE = [
 
 /** Black or white, whichever is easier to read on this ground. */
 function ink(ground: string): string {
-  const [r, g, b] = [1, 3, 5].map((i) => (parseInt(ground.slice(i, i + 2), 16) / 255) ** 2.2) as [
-    number,
-    number,
-    number,
-  ];
+  const [r, g, b] = [1, 3, 5].map(
+    (i) => (parseInt(ground.slice(i, i + 2), 16) / 255) ** 2.2,
+  ) as [number, number, number];
   return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.179 ? "#000000" : "#ffffff";
 }
 
 /** The colours of an entry: the one it asked for, or the one that its name always gets. */
-export function colors({ name, color }: { name: string; color: string | null }): string {
-  const ground = color ?? PALETTE[Number(Bun.hash.wyhash(name) % BigInt(PALETTE.length))]!;
+export function colors({
+  name,
+  color,
+}: {
+  name: string;
+  color: string | null;
+}): string {
+  const ground =
+    color ?? PALETTE[Number(Bun.hash.wyhash(name) % BigInt(PALETTE.length))]!;
   return `--c:${ground};--ink:${ink(ground)}`;
 }

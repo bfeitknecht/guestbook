@@ -35,9 +35,8 @@
         default = pkgs.mkShellNoCC {
           packages = [
             (treefmt pkgs)
-            pkgs.bun
             pkgs.just
-            pkgs.jq
+            pkgs.bun
             pkgs.kubectl
           ];
         };

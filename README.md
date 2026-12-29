@@ -18,11 +18,11 @@ No login. An entry has a plain message and, if the visitor wants, a decorated ve
 ## Develop
 
 ```nu
-just serve        # http://127.0.0.1:8080, entries in data/
-just check        # format, types, tests
-just image        # build the image
-just release      # tag the version in package.json, CI publishes the image
-just remove 12 13 # delete entries from the live guestbook
+just serve               # http://127.0.0.1:8080, entries in data/
+just check               # everything CI runs: format, types, tests
+just build --run         # build the image and start it
+just release --patch     # tag the next version (or --minor, --major), CI publishes the image
+just admin remove 12 13  # delete entries from the live guestbook
 ```
 
 ## How it works
@@ -48,3 +48,7 @@ branches and tags to the mirror `github.com/bfeitknecht/guestbook`. Never push t
 The tag builds `ghcr.io/bfeitknecht/guestbook` in GitHub Actions on the mirror. Keel pulls `latest`. The manifests are
 on the branch `guestbook` of infra until the first release, under `kubernetes/applications/guestbook`. The server trusts
 the last `X-Forwarded-For` address: only Traefik may reach it.
+
+## License
+
+[MIT](LICENSE).

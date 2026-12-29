@@ -1,9 +1,19 @@
 // Starting points for the HTML of an entry.
 // TEXT is the message. LETTERS and WORDS are the message in pieces:
 // <div style="--n:count"><span style="--i:index">…</span></div>
-export type Starter = { name: string; height: number; sample: string; html: string };
+export type Starter = {
+  name: string;
+  height: number;
+  sample: string;
+  html: string;
+};
 
-const starter = (name: string, height: number, sample: string, html: string): Starter => ({
+const starter = (
+  name: string,
+  height: number,
+  sample: string,
+  html: string,
+): Starter => ({
   name,
   height,
   sample,
@@ -206,6 +216,8 @@ export function dress(html: string, message: string): string {
     `<div style="--n:${parts.length}">${parts.map((part, i) => `<span style="--i:${i}">${safe(part)}</span>`).join("")}</div>`;
   return html.replace(/LETTERS|WORDS|TEXT/g, (place) => {
     if (place === "TEXT") return safe(message);
-    return pieces(place === "WORDS" ? message.trim().split(/\s+/) : [...message]);
+    return pieces(
+      place === "WORDS" ? message.trim().split(/\s+/) : [...message],
+    );
   });
 }

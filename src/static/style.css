@@ -303,8 +303,8 @@ form details textarea {
   display: grid;
   grid-template-columns: repeat(var(--columns), minmax(30px, 1fr));
   grid-template-rows: repeat(var(--lanes), var(--row)) 30px;
-  background: repeating-linear-gradient(#444 0 1px, transparent 1px var(--row)) 0 0 / 100%
-    calc(var(--row) * var(--lanes)) no-repeat;
+  background: repeating-linear-gradient(#444 0 1px, transparent 1px var(--row))
+    0 0 / 100% calc(var(--row) * var(--lanes)) no-repeat;
 }
 .plot svg {
   position: absolute;
@@ -773,7 +773,8 @@ nav > a:hover {
 @media (prefers-reduced-motion: no-preference) {
   /* A push runs through the blocks from left to right. The others give way. */
   .title > span {
-    animation: push 7.2s calc(var(--i) * 0.8s - 7.2s) cubic-bezier(0.8, 0, 0.1, 1) infinite;
+    animation: push 7.2s calc(var(--i) * 0.8s - 7.2s)
+      cubic-bezier(0.8, 0, 0.1, 1) infinite;
   }
   @keyframes push {
     0%,
