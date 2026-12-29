@@ -22,6 +22,7 @@
           packages = [
             pkgs.bun
             pkgs.just
+            pkgs.jq
             pkgs.kubectl
             pkgs.nixfmt
             pkgs.prettier
