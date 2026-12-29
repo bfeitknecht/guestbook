@@ -1,3 +1,5 @@
+# The commands for this repository.
+
 # kubectl uses the cluster kubeconfig in the infra repo root, next to this repo.
 
 export KUBECONFIG := justfile_directory() / ".." / "infra" / "kubeconfig"

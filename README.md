@@ -15,9 +15,13 @@ No login. An entry has a plain message and, if the visitor wants, a decorated ve
 | Activity       | `/activity`: who wrote when, and who answered whom                        |
 | Feed           | `/atom.xml`                                                               |
 
+## Develop
+
 ```nu
 just serve        # http://127.0.0.1:8080, entries in data/
 just check        # format, types, tests
+just image        # build the image
+just release      # tag the version in package.json, CI publishes the image
 just remove 12 13 # delete entries from the live guestbook
 ```
 
@@ -41,6 +45,6 @@ just remove 12 13 # delete entries from the live guestbook
 The knot is `origin`: `git@knot.0xbf.ch:0xbf.ch/guestbook`. On every push the spindle runs `just check` and copies all
 branches and tags to the mirror `github.com/bfeitknecht/guestbook`. Never push to the mirror.
 
-`just release` tags the version in `package.json`. The tag builds `ghcr.io/bfeitknecht/guestbook` in GitHub Actions on the mirror. Keel pulls `latest`. The manifests are
+The tag builds `ghcr.io/bfeitknecht/guestbook` in GitHub Actions on the mirror. Keel pulls `latest`. The manifests are
 on the branch `guestbook` of infra until the first release, under `kubernetes/applications/guestbook`. The server trusts
 the last `X-Forwarded-For` address: only Traefik may reach it.
