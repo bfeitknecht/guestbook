@@ -69,8 +69,14 @@ admin *command:
     #!/usr/bin/env bash
     set -euo pipefail
     case "${1:-}" in
-        logs) exec kubectl -n guestbook logs deploy/guestbook -f ;;
-        remove) shift; exec kubectl -n guestbook exec deploy/guestbook -- bun src/remove.ts "$@" ;;
+        logs) exec kubectl -n whimsy logs -l serving.knative.dev/service=guestbook -c user-container -f ;;
+        remove)
+            shift
+            # The request starts a pod if none runs.
+            curl -fsS https://guestbook.0xbf.ch/health >/dev/null
+            pod="$(kubectl -n whimsy get pod -l serving.knative.dev/service=guestbook --field-selector status.phase=Running -o name | head -n 1)"
+            exec kubectl -n whimsy exec "${pod}" -c user-container -- bun src/remove.ts "$@"
+            ;;
         *) echo "admin: logs, remove" ;;
     esac
 

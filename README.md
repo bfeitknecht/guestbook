@@ -45,9 +45,23 @@ just admin remove 12 13  # delete entries from the live guestbook
 The knot is `origin`: `git@knot.0xbf.ch:0xbf.ch/guestbook`. On every push the spindle runs `just check` and copies all
 branches and tags to the mirror `github.com/bfeitknecht/guestbook`. Never push to the mirror.
 
-The tag builds `ghcr.io/bfeitknecht/guestbook` in GitHub Actions on the mirror. Keel pulls `latest`. The manifests are
-on the branch `guestbook` of infra until the first release, under `kubernetes/applications/guestbook`. The server trusts
-the last `X-Forwarded-For` address: only Traefik may reach it.
+The tag builds `ghcr.io/bfeitknecht/guestbook` in GitHub Actions on the mirror. The site is a whim: a Knative
+service in the `whimsy` namespace that scales to zero. Its entries are on the volume `guestbook-data`. There is no
+backup.
+
+```nu
+r#'{"apiVersion":"v1","kind":"PersistentVolumeClaim","metadata":{"name":"guestbook-data","namespace":"whimsy"},
+"spec":{"accessModes":["ReadWriteOnce"],"storageClassName":"local-path","resources":{"requests":{"storage":"5Gi"}}}}'# | kubectl create -f -
+(kn service create guestbook -n whimsy --image ghcr.io/bfeitknecht/guestbook:v0.1.1 --port 8080
+  --mount /data=pvc:guestbook-data --node-selector kubernetes.io/hostname=rbpi --scale-max 1 --timeout 600
+  --request cpu=10m,memory=64Mi --limit memory=256Mi)
+kn service update guestbook -n whimsy --image ghcr.io/bfeitknecht/guestbook:v0.1.2   # a new version
+kn service delete guestbook -n whimsy                                                # offline, keeps the entries
+kubectl delete pvc guestbook-data -n whimsy                                          # deletes the entries
+```
+
+Keep `--scale-max 1`: the open lines and the limits live in one process. The server trusts `X-Real-Ip`, which
+Traefik sets.
 
 ## License
 

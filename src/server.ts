@@ -599,11 +599,12 @@ if (import.meta.main) {
     maxRequestBodySize: 256 * 1024,
     // Longer than the longest wait and the pause between two beats of a stream.
     idleTimeout: 120,
-    // Only Traefik reaches the pod (NetworkPolicy in infra). The last address in the header is the one it saw.
+    // Traefik sets X-Real-Ip and drops the one that a visitor sends. Knative adds its own
+    // addresses to X-Forwarded-For, so its last address is not the visitor.
     fetch: (req, server) =>
       handle(
         req,
-        req.headers.get("x-forwarded-for")?.split(",").at(-1)?.trim() ||
+        req.headers.get("x-real-ip") ||
           server.requestIP(req)?.address ||
           "unknown",
       ),
