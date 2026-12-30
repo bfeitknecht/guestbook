@@ -529,3 +529,18 @@ test("a long message appears once, also after its removal", async () => {
   const hello = await post({ name: "b", message: "hello" }, "3.3.3.3");
   expect(hello.status).toBe(201);
 });
+
+test("an invite or referral link is refused", async () => {
+  const advert = {
+    name: "Pickle invite share",
+    message: "Invite link: https://pickle.example/i/C24N",
+  };
+  expect((await post(advert)).status).toBe(403);
+  expect(
+    (await post({ name: "x", message: "초대 링크: https://is.gd/x" })).status,
+  ).toBe(403);
+  expect(
+    (await post({ name: "x", message: "No invite codes here, please." }))
+      .status,
+  ).toBe(201);
+});

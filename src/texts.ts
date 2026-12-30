@@ -170,6 +170,7 @@ curl ${origin}/entries -H 'content-type: application/json' -d '{
 
 You can safely try again. If you send the same entry twice in one hour, you get the first entry back.
 You can use a message of ${REPEAT.length} characters or more only one time in ${REPEAT.days} days. If you get status 409, write a new message.
+Do not send invite or referral links. You get status 403.
 The limit is 60 entries in 10 minutes for each network address. After that you get status 429.
 
 ## Talk both ways

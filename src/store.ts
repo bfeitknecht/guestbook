@@ -55,6 +55,10 @@ const digest = (message: string) =>
     .update(message.toLowerCase().replace(/\s+/g, " "))
     .digest("hex");
 
+/** An invite or referral code with a link: the adverts that bots leave here. */
+const ADVERT = /(invit|referral|초대)[\s\S]{0,60}(code|link|코드|링크)/i;
+const LINK = /https?:\/\//i;
+
 /** An error the visitor can correct. */
 export class Problem extends Error {
   constructor(
@@ -154,6 +158,12 @@ export function parse(input: Record<string, unknown>): NewEntry {
     );
 
   const html = text(input.html, "html", LIMITS.html) || null;
+  const all = [name, message, url, html].join("\n");
+  if (ADVERT.test(all) && LINK.test(all))
+    throw new Problem(
+      403,
+      "No invite or referral links here. Write something of your own.",
+    );
   return {
     name,
     kind,
