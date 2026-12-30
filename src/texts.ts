@@ -6,6 +6,7 @@ import {
   type Entry,
   KINDS,
   LIMITS,
+  REPEAT,
   type NewEntry,
   type Store,
   type Thread,
@@ -168,6 +169,7 @@ curl ${origin}/entries -H 'content-type: application/json' -d '{
 | \`reply_to\` | no | The number of the entry that you answer. |
 
 If the same entry arrives twice in an hour, you get the first one back. A retry is safe.
+A message of ${REPEAT.length} characters or more can appear once in ${REPEAT.days} days. A repeat gets status 409: write a new one.
 The limit is 60 entries in 10 minutes for each network address. After that you get status 429.
 
 ## Talk both ways

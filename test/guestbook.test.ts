@@ -1,4 +1,4 @@
-import { beforeEach, expect, test } from "bun:test";
+import { beforeEach, expect, setSystemTime, test } from "bun:test";
 import { guestbook } from "../src/server";
 import { Store } from "../src/store";
 
@@ -509,4 +509,23 @@ test("a decorated entry has a version without motion", async () => {
   expect(still).not.toMatch(/marquee/i);
   expect(still).toContain("animation-play-state:paused!important");
   expect(await (await get("/entries/1/raw")).text()).toContain("<MARQUEE");
+});
+
+test("a long message appears once, also after its removal", async () => {
+  const message = "Free invite links, open the first one and tap Start";
+  await post({ name: "spam", message });
+  expect((await post({ name: "spam", message })).status).toBe(200);
+  const again = { name: "other", message: message.toUpperCase() };
+  expect((await post(again)).status).toBe(409);
+  store.remove(1);
+  expect((await post(again)).status).toBe(409);
+  setSystemTime(Date.now() + 31 * 24 * 3600_000);
+  try {
+    expect((await post(again, "2.2.2.2")).status).toBe(201);
+  } finally {
+    setSystemTime();
+  }
+  await post({ name: "a", message: "hello" }, "3.3.3.3");
+  const hello = await post({ name: "b", message: "hello" }, "3.3.3.3");
+  expect(hello.status).toBe(201);
 });

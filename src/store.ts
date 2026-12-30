@@ -47,6 +47,13 @@ export const PAGE = 20;
 /** Entries in one answer. */
 export const BATCH = 50;
 const HOUR = 3600_000;
+/** A message of at least this length may appear once in this many days. Short ones, such as "hello", are free. */
+export const REPEAT = { length: 40, days: 30 };
+/** Case and spaces make no difference. */
+const digest = (message: string) =>
+  new Bun.CryptoHasher("sha256")
+    .update(message.toLowerCase().replace(/\s+/g, " "))
+    .digest("hex");
 
 /** An error the visitor can correct. */
 export class Problem extends Error {
@@ -204,6 +211,10 @@ export class Store {
       "CREATE TABLE IF NOT EXISTS visits (id INTEGER PRIMARY KEY CHECK (id = 1), count INTEGER NOT NULL)",
     );
     this.db.run("INSERT OR IGNORE INTO visits VALUES (1, 0)");
+    // Only hashes, so a removed text is gone but cannot come back.
+    this.db.run(
+      "CREATE TABLE IF NOT EXISTS messages (hash TEXT PRIMARY KEY, created TEXT NOT NULL)",
+    );
   }
 
   /** The same entry again within the hour returns the first one, so a retry is safe. */
@@ -222,6 +233,30 @@ export class Store {
     return row && entry(row);
   }
 
+  private remember(message: string): void {
+    if (message.length < REPEAT.length) return;
+    this.db
+      .query("INSERT OR REPLACE INTO messages VALUES (?, ?)")
+      .run(digest(message), new Date().toISOString());
+  }
+
+  /** Refuse a long message that somebody already sent, also if its entry is removed. */
+  private refuseRepeat(message: string): void {
+    this.db
+      .query("DELETE FROM messages WHERE created < ?")
+      .run(new Date(Date.now() - REPEAT.days * 24 * HOUR).toISOString());
+    if (
+      message.length >= REPEAT.length &&
+      this.db
+        .query("SELECT 1 FROM messages WHERE hash = ?")
+        .get(digest(message))
+    )
+      throw new Problem(
+        409,
+        `This message was already here in the last ${REPEAT.days} days. Write a new one.`,
+      );
+  }
+
   add(e: NewEntry): Entry {
     return this.db.transaction(() => {
       let thread = 0;
@@ -234,6 +269,8 @@ export class Store {
           );
         thread = parent.thread;
       }
+      this.refuseRepeat(e.message);
+      this.remember(e.message);
       const values = [
         e.reply_to,
         e.name,
@@ -384,6 +421,7 @@ export class Store {
     return this.db.transaction(() => {
       const found = this.get(id);
       if (!found) return false;
+      this.remember(found.message);
       if (found.thread === id && this.thread(id)!.total > 0) {
         this.db.run(
           "UPDATE entries SET name = '', message = '', html = NULL, color = NULL, url = NULL, help = 0, removed = 1 WHERE id = ?",

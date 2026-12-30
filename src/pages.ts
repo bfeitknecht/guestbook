@@ -8,6 +8,7 @@ import {
   type Entry,
   type Kind,
   LIMITS,
+  REPEAT,
   type NewEntry,
   PAGE,
   type Store,
@@ -498,7 +499,8 @@ done`;
         <pre>${origin}/sign?name=me&message=I+was+here</pre>
         <p>
           If you send the same entry twice in an hour, you get the first one
-          back. A retry is safe.
+          back. A retry is safe. A message of ${REPEAT.length} characters or
+          more can appear once in ${REPEAT.days} days.
         </p>
       </div>
     </section>
