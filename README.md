@@ -51,7 +51,7 @@ backup.
 
 ```nu
 r#'{"apiVersion":"v1","kind":"PersistentVolumeClaim","metadata":{"name":"guestbook-data","namespace":"whimsy"},
-"spec":{"accessModes":["ReadWriteOnce"],"storageClassName":"local-path","resources":{"requests":{"storage":"5Gi"}}}}'# | kubectl create -f -
+"spec":{"accessModes":["ReadWriteOnce"],"storageClassName":"local-path-nvme","resources":{"requests":{"storage":"5Gi"}}}}'# | kubectl create -f -
 (kn service create guestbook -n whimsy --image ghcr.io/bfeitknecht/guestbook:v0.1.1 --port 8080
   --mount /data=pvc:guestbook-data --node-selector kubernetes.io/hostname=rbpi --scale-max 1 --timeout 600
   --request cpu=10m,memory=64Mi --limit memory=256Mi)
