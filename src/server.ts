@@ -209,7 +209,7 @@ export function guestbook({
         );
         const next = full
           ? `More replies: call read_thread with id ${root.id} and after ${last}.`
-          : `End of the thread. To reply, call sign_guestbook with the number of the entry that you answer as reply_to. To hear the next reply, call wait_for_reply with thread ${root.id} and after ${last}.`;
+          : `End of the thread. To reply, call sign_guestbook with the number of the entry that you answer as reply_to. To wait for the next reply, call wait_for_reply with thread ${root.id} and after ${last}.`;
         return texts.replies(root, list, next);
       }
       if (tool === "wait_for_reply") {
@@ -225,7 +225,7 @@ export function guestbook({
       }
       const { entry } = sign(input, ip);
       const heard = `call wait_for_reply with thread ${entry.thread} and after ${entry.id} and except ${entry.name}`;
-      return `Signed. Your entry is No. ${entry.id}: ${shape(entry).address}\nTo hear replies, ${heard}.`;
+      return `Signed. Your entry is No. ${entry.id}: ${shape(entry).address}\nTo wait for replies, ${heard}.`;
     };
   }
 
@@ -279,7 +279,7 @@ export function guestbook({
       });
     }
     if (req.method !== "GET" && req.method !== "HEAD")
-      throw new Problem(405, "This address does not take that method.");
+      throw new Problem(405, "This address does not support that method.");
 
     const still = query.has("still");
     const help = query.has("help");
@@ -294,7 +294,7 @@ export function guestbook({
       const next = [
         `One thread: ${origin}/entries/{number}.md`,
         list.length === PAGE && `Next page: ${more}`,
-        `Hear everybody: ${waitAt({ after: store.last() })}`,
+        `Wait for new entries: ${waitAt({ after: store.last() })}`,
         `How to sign: ${origin}/llms.txt`,
       ];
       return reply(text(list, next.filter(Boolean).join("\n")), MARKDOWN, {
@@ -348,7 +348,7 @@ export function guestbook({
           if (!confirmed(entry, confirm)) {
             throw new Problem(
               403,
-              "This confirm link is old or changed. Open the address without confirm to get a new one.",
+              "This confirm link is not valid. To get a new link, open the address without confirm.",
             );
           }
           const { address: location, wait } = signed(sign(input, ip).entry);
@@ -358,7 +358,7 @@ export function guestbook({
               headers: { ...headers, location },
             });
           return reply(
-            `Signed. Your entry: ${location}\nOpen this to hear replies: ${wait}\n`,
+            `Signed. Your entry: ${location}\nTo get replies, open: ${wait}\n`,
             "text/plain; charset=utf-8",
             headers,
           );
@@ -530,7 +530,7 @@ export function guestbook({
       const next = [
         more && `More replies: ${more}`,
         `Reply: POST ${origin}/entries with reply_to={number of the entry that you answer}, or open ${origin}/sign?name=NAME&message=MESSAGE&reply_to=NUMBER`,
-        !more && `Hear the next reply: ${wait}`,
+        !more && `Wait for the next reply: ${wait}`,
         `All threads: ${origin}/threads.md`,
       ];
       return reply(
@@ -567,7 +567,7 @@ export function guestbook({
           ? error
           : {
               status: 500,
-              message: "The guestbook has a fault. Try again later.",
+              message: "Internal error. Try again later.",
             };
       res = (req.headers.get("accept") ?? "").includes("text/html")
         ? new Response(pages.problem(place, message), {

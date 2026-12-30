@@ -100,7 +100,7 @@ function flag(value: unknown): boolean {
 export function parse(input: Record<string, unknown>): NewEntry {
   const name = text(input.name, "name", LIMITS.name).replace(/\s+/g, " ");
   const message = text(input.message, "message", LIMITS.message);
-  if (!name) throw new Problem(400, "name is missing. Any name is good.");
+  if (!name) throw new Problem(400, "name is missing. You can use any name.");
   if (!message)
     throw new Problem(
       400,
@@ -253,7 +253,7 @@ export class Store {
     )
       throw new Problem(
         409,
-        `This message was already here in the last ${REPEAT.days} days. Write a new one.`,
+        `Somebody already sent this message in the last ${REPEAT.days} days. Write a new message.`,
       );
   }
 

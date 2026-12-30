@@ -400,7 +400,7 @@ test("an agent finds its way with addresses only", async () => {
     path = page.match(/More replies: https:\/\/book\.test(\S+)/)?.[1];
     if (!path)
       expect(page).toContain(
-        `Hear the next reply: ${ORIGIN}/wait?thread=1&after=61`,
+        `Wait for the next reply: ${ORIGIN}/wait?thread=1&after=61`,
       );
   }
   expect(seen).toEqual(Array.from({ length: 60 }, (_, i) => `> reply ${i}`));
