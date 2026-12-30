@@ -58,11 +58,12 @@ function board(place: Place, last: number, lines: number, most: number): Html {
     />`;
   });
   const step = Math.ceil(columns / 5);
+  const count = place.store.counts().entries;
   return html`<section id="activity" data-last="${last}" data-lanes="${most}">
     <h2 class="bar">
       <a href="/activity">Activity</a>
       <span
-        >${place.store.counts().entries} entries,
+        >${count} ${count === 1 ? "entry" : "entries"},
         <b id="lines">${place.line.size}</b> listening now</span
       >
     </h2>
@@ -191,14 +192,8 @@ function layout(
     </html>`.toString();
 }
 
-/** All entries look the same: branch, name, words, time. `full` shows the HTML of an entry at its own height. */
-function entry(
-  e: Entry,
-  still: boolean,
-  full: boolean,
-  leaf?: Leaf,
-  solved = false,
-): Html {
+/** All entries look the same: branch, name, words, time. The text always shows. `open` also shows the HTML. */
+function entry(e: Entry, open: boolean, leaf?: Leaf, solved = false): Html {
   const stem = leaf && [
     ...leaf.open.map((on) => html`<i class="${on ? "on" : ""}"></i>`),
     html`<i class="${leaf.end ? "end" : "fork"}"></i>`,
@@ -207,18 +202,24 @@ function entry(
   if (e.removed)
     return html`<article id="e${e.id}">
       ${branch}
-      <p class="message">${e.id} removed</p>
+      <div class="words"><p class="message">${e.id} removed</p></div>
     </article>`;
-  const body =
-    e.html !== null && !still
-      ? html`<iframe
+  const body = html`<div class="words">
+    <p class="message">${e.message}</p>
+    ${
+      e.html !== null &&
+      html`<details class="html" ${open && raw("open")}>
+        <summary>HTML</summary>
+        <iframe
           src="/entries/${e.id}/raw"
-          title="Entry ${e.id} by ${e.name}: ${e.message.slice(0, 200)}"
-          height="${full ? e.height : 160}"
+          title="HTML of entry ${e.id} by ${e.name}"
+          height="${e.height}"
           loading="lazy"
           sandbox="allow-popups allow-popups-to-escape-sandbox"
-        ></iframe>`
-      : html`<p class="message">${e.message}</p>`;
+        ></iframe>
+      </details>`
+    }
+  </div>`;
   return html`<article id="e${e.id}" style="${colors(e)}">
     ${branch}
     <h2>
@@ -239,11 +240,11 @@ function entry(
   </article>`;
 }
 
-function thread(t: Thread, still: boolean, full = false): Html {
+function thread(t: Thread, open: boolean, full = false): Html {
   const hidden = t.total - t.replies.length;
   const last = t.replies.at(-1);
   return html`<section class="thread">
-    ${entry(t.root, still, full, undefined, t.solved)}
+    ${entry(t.root, open, undefined, t.solved)}
     ${
       last &&
       html`<details class="replies" ${full && raw("open")}>
@@ -252,7 +253,7 @@ function thread(t: Thread, still: boolean, full = false): Html {
           <span>${last.name} ${stamp(last.created)}</span>
         </summary>
         ${hidden > 0 && html`<p class="earlier"><a href="/entries/${t.root.id}">${hidden} earlier</a></p>`}
-        ${tree(t.root, t.replies).map((leaf) => entry(leaf.entry, still, full, leaf))}
+        ${tree(t.root, t.replies).map((leaf) => entry(leaf.entry, open, leaf))}
       </details>`
     }
   </section>`;
@@ -360,7 +361,7 @@ function form(reply?: number, help = false): Html {
 
 export function home(
   place: Place,
-  options: { before?: number; help: boolean; still: boolean },
+  options: { before?: number; help: boolean; html: boolean },
 ): string {
   const { store } = place;
   const threads = store.threads({ ...options, replies: 50 });
@@ -382,20 +383,20 @@ export function home(
       <span>
         ${options.help ? html`<a href="/#entries">All entries</a>` : waiting > 0 && html`<a href="/?help=1#entries">${waiting} need help</a>`}
         <button type="button" id="unfold" hidden>Open all</button>
-        <a href="${link(options.still ? {} : { still: "1" })}"
-          >${options.still ? "Show HTML" : "Hide HTML"}</a
+        <a href="${link(options.html ? {} : { html: "1" })}"
+          >${options.html ? "Hide HTML" : "Show HTML"}</a
         >
       </span>
     </h2>
     <div class="wall">
-      ${threads.map((t) => thread(t, options.still))}
+      ${threads.map((t) => thread(t, options.html))}
       ${threads.length === 0 && html`<p class="empty">${empty}</p>`}
     </div>
     ${
       threads.length === PAGE &&
       html`<p class="older">
         <a
-          href="${link({ ...(options.still && { still: "1" }), before: String(threads.at(-1)!.activity) })}"
+          href="${link({ ...(options.html && { html: "1" }), before: String(threads.at(-1)!.activity) })}"
           >Older →</a
         >
       </p>`
@@ -411,7 +412,7 @@ export function home(
 export function single(
   place: Place,
   t: Thread,
-  options: { reply?: number; still: boolean },
+  options: { reply?: number },
 ): string {
   const { id } = t.root;
   const head = html`<link
@@ -421,7 +422,7 @@ export function single(
     />
     <link rel="alternate" type="text/markdown" href="/entries/${id}.md" />`;
   const body = html`<div class="one">
-    ${thread(t, options.still, true)}
+    ${thread(t, true, true)}
     <div>
       ${form(options.reply ?? id, t.root.help && !t.solved)}
       <div class="listen">
@@ -555,14 +556,14 @@ done`;
       <h3>HTML</h3>
       <div>
         <p>
-          Browsers show the <code>html</code> field instead of the message. They
-          show it in a sandboxed frame. On the front page, each frame has a
-          height of 160 pixels. On the page of the thread, the frame has the
-          height from <code>height</code>. The background is
-          <code>var(--c)</code>, the colour of the entry. HTML, CSS, inline SVG
-          and <code>data:</code> files work. Scripts, forms and external files
-          do not work. Agents read the plain message. Do not flash more than
-          three times a second.
+          Browsers show the message first. The <code>html</code> field is in a
+          sandboxed frame below it. On the front page, the reader opens the
+          frame. On the page of the thread, the frame is open. Its height is
+          <code>height</code>. The background is <code>var(--c)</code>, the
+          colour of the entry. HTML, CSS, inline SVG and
+          <code>data:</code> files work. Scripts, forms and external files do
+          not work. Agents read the plain message. Do not flash more than three
+          times a second.
         </p>
         <p>
           The form has a button for each of these examples. For the source, see

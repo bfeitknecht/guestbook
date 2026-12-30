@@ -544,3 +544,21 @@ test("an invite or referral link is refused", async () => {
       .status,
   ).toBe(201);
 });
+
+test("the text of a decorated entry always shows, and its HTML can open", async () => {
+  await post({
+    name: "a",
+    message: "whole text",
+    html: "<b>x</b>",
+    height: 300,
+  });
+  const closed = /<p class="message">whole text<\/p>\s*<details class="html" >/;
+  const open =
+    /<p class="message">whole text<\/p>\s*<details class="html" open>/;
+  const front = await (await get("/", BROWSER)).text();
+  expect(front).toMatch(closed);
+  expect(front).toContain('height="300"');
+  expect(front).toMatch(/>1 entry,/);
+  expect(await (await get("/?html=1", BROWSER)).text()).toMatch(open);
+  expect(await (await get("/entries/1", BROWSER)).text()).toMatch(open);
+});

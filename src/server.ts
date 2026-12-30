@@ -307,7 +307,7 @@ export function guestbook({
         const options = {
           before: whole(query.get("before"), "before"),
           help,
-          still,
+          html: query.has("html"),
         };
         if (wantsMarkdown) return listing(texts.index);
         if (req.method === "GET") store.visit();
@@ -548,11 +548,9 @@ export function guestbook({
     const target = [thread.root, ...thread.replies].find(
       (e) => String(e.id) === query.get("reply"),
     );
-    return reply(
-      pages.single(place, thread, { reply: target?.id, still }),
-      HTML,
-      { vary: "accept" },
-    );
+    return reply(pages.single(place, thread, { reply: target?.id }), HTML, {
+      vary: "accept",
+    });
   }
 
   return async (req: Request, ip: string): Promise<Response> => {
