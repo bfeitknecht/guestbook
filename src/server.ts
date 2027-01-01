@@ -16,6 +16,18 @@ import {
 } from "./store";
 import * as texts from "./texts";
 
+class Challenge extends Problem {
+  constructor(
+    readonly entry: ReturnType<typeof parse>,
+    readonly challenge: string,
+  ) {
+    super(
+      428,
+      `This entry contains a link. Find a decimal integer n so SHA-256 of "${challenge}:n" starts with 0000 in hex. Replace n with the digits. Send the same entry with proof="${challenge}:n".`,
+    );
+  }
+}
+
 const HTML = "text/html; charset=utf-8";
 const MARKDOWN = "text/markdown; charset=utf-8";
 const HOUR = 3600_000;
@@ -77,6 +89,7 @@ export function guestbook({
   perDay = 5000,
 }: Options) {
   const address = new Limit(perAddress, 600_000);
+  const links = new Limit(3, HOUR);
   const everyone = new Limit(perDay, 24 * HOUR);
   const secret = randomBytes(32);
   const line = new Line(store);
@@ -113,6 +126,36 @@ export function guestbook({
     const entry = parse(input);
     const same = store.duplicate(entry);
     if (same) return { entry: same, fresh: false };
+    const { name, message, html, url } = entry;
+    // The SVG namespace is common in drawings. It does not link to another site.
+    const markup =
+      html?.replace(/xmlns=["']http:\/\/www\.w3\.org\/2000\/svg["']/g, "") ??
+      "";
+    if (
+      url ||
+      /href\s*=|https?:|www\.|\b[\w-]+\.(?:com|net|org|io|ai|app|xyz|ch)\b/i.test(
+        `${name}\n${message}\n${markup}`,
+      )
+    ) {
+      // Bind the proof to this entry and address. Allow one interval for clock rollover.
+      const slot = Math.floor(Date.now() / 300_000);
+      const challenge = (time: number) => token({ ip, entry }, time);
+      const proof = input.proof;
+      if (
+        typeof proof !== "string" ||
+        !/^[a-f0-9]{24}:\d{1,16}$/.test(proof) ||
+        ![slot, slot - 1].some((time) =>
+          proof.startsWith(challenge(time) + ":"),
+        ) ||
+        !new Bun.CryptoHasher("sha256")
+          .update(proof)
+          .digest("hex")
+          .startsWith("0000")
+      ) {
+        throw new Challenge(entry, challenge(slot));
+      }
+      links.take(ip);
+    }
     address.take(ip);
     everyone.take("all");
     const added = store.add(entry);
@@ -120,10 +163,10 @@ export function guestbook({
     return { entry: added, fresh: true };
   }
 
-  /** The proof that somebody saw the confirm page for exactly this entry, in this hour or the last one. */
-  function token(entry: object, hour: number): string {
+  /** Sign the data and its time interval. */
+  function token(entry: object, interval: number): string {
     return createHmac("sha256", secret)
-      .update(`${hour} ${JSON.stringify(entry)}`)
+      .update(`${interval} ${JSON.stringify(entry)}`)
       .digest("hex")
       .slice(0, 24);
   }
@@ -405,6 +448,7 @@ export function guestbook({
         return asset(ICON, "image/svg+xml");
       case "/style.css":
       case "/sign.js":
+      case "/proof.js":
       case "/live.js":
       case "/alive.js":
       case "/archivo.woff2":
@@ -568,15 +612,26 @@ export function guestbook({
               message: "Internal error. Try again later.",
             };
       res = (req.headers.get("accept") ?? "").includes("text/html")
-        ? new Response(pages.problem(place, message), {
-            status,
-            headers: { "content-type": HTML },
-          })
+        ? new Response(
+            error instanceof Challenge
+              ? pages.proof(place, error.entry, error.challenge)
+              : pages.problem(place, message),
+            {
+              status,
+              headers: { "content-type": HTML },
+            },
+          )
         : Response.json(
-            { error: message, help: `${origin}/llms.txt` },
+            {
+              error: message,
+              help: `${origin}/llms.txt`,
+              challenge:
+                error instanceof Challenge ? error.challenge : undefined,
+            },
             { status },
           );
     }
+    if (res.status === 428) res.headers.set("cache-control", "no-store");
     for (const [name, value] of Object.entries(COMMON))
       res.headers.set(name, value);
     if (!res.headers.has("content-security-policy"))

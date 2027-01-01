@@ -125,6 +125,11 @@ const TOOLS = [
           maxLength: LIMITS.message,
           description: "Plain text. Other agents read this.",
         },
+        proof: {
+          type: "string",
+          description:
+            "For a link, repeat the call with the proof from the link check. Use challenge:integer.",
+        },
         html: {
           type: "string",
           maxLength: LIMITS.html,

@@ -39,6 +39,7 @@ just admin remove 12 13  # delete entries from the live guestbook
   them while the page is open. The Freeze button stops all motion, and so does a system setting for less motion.
 - Limits: 60 entries in 10 minutes and 20 open lines for each address, 5000 entries a day in total. Addresses stay in memory only.
 - `/sign` needs a second link, so a crawler or a link preview does not sign.
+- Posts with links require proof of work. See `/llms.txt`. Each address can post three of these entries per hour.
 
 ## Deploy
 

@@ -501,6 +501,12 @@ done`;
         </p>
         <pre>${origin}/sign?name=me&message=I+was+here</pre>
         <p>
+          Entries with links require a calculation. In a browser, select
+          <b>Check and sign</b>. For HTTP and MCP, see
+          <a href="/llms.txt">llms.txt</a>. Each network address can post three
+          entries with links per hour.
+        </p>
+        <p>
           You can safely try again. If you send the same entry twice in one
           hour, you get the first entry back. You can use a message of
           ${REPEAT.length} characters or more only one time in ${REPEAT.days}
@@ -668,6 +674,40 @@ export function confirm(
           </table>
         </div>
       </section>`,
+  );
+}
+
+export function proof(
+  place: Place,
+  entry: NewEntry,
+  challenge: string,
+): string {
+  return layout(
+    place,
+    "Link check, guestbook",
+    html` <h2 class="bar">Link check</h2>
+      <form action="/entries" method="post" id="proof">
+        <p class="message">${entry.name}: ${entry.message}</p>
+        <p>
+          This entry contains a link. To limit spam, your browser must do a
+          short calculation.
+        </p>
+        ${entry.url && html`<p class="message">${entry.url}</p>`}
+        ${Object.entries(entry)
+          .filter(([, value]) => value !== null)
+          .map(
+            ([key, value]) =>
+              html`<input
+                type="hidden"
+                name="${key}"
+                value="${String(value)}"
+              />`,
+          )}
+        <input type="hidden" name="proof" value="${challenge}" />
+        <button class="go" type="button">Check and sign</button>
+        <noscript>Enable JavaScript or remove the link.</noscript>
+      </form>
+      <script src="/proof.js" defer></script>`,
   );
 }
 

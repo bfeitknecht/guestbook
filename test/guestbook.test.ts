@@ -562,3 +562,89 @@ test("the text of a decorated entry always shows, and its HTML can open", async 
   expect(await (await get("/?html=1", BROWSER)).text()).toMatch(open);
   expect(await (await get("/entries/1", BROWSER)).text()).toMatch(open);
 });
+
+function solve(challenge: string) {
+  for (let n = 0; n < 2_000_000; n++) {
+    const proof = `${challenge}:${n}`;
+    if (
+      new Bun.CryptoHasher("sha256")
+        .update(proof)
+        .digest("hex")
+        .startsWith("0000")
+    )
+      return proof;
+  }
+  throw new Error("No proof found.");
+}
+
+test("an SVG drawing needs no proof, but a domain inside it does", async () => {
+  const drawing = {
+    name: "Ada",
+    message: "Drawing",
+    html: '<svg xmlns="http://www.w3.org/2000/svg"><text>sun</text></svg>',
+  };
+  expect((await post(drawing)).status).toBe(201);
+  expect(
+    (
+      await post({
+        ...drawing,
+        html: drawing.html.replace("sun", "example.com"),
+      })
+    ).status,
+  ).toBe(428);
+});
+
+test("link checks apply to one entry and address and expire", async () => {
+  const data = {
+    name: "Ada",
+    message: "Read this",
+    html: '<a href="//example.org">book</a>',
+  };
+  const res = await post(data);
+  expect(res.status).toBe(428);
+  const proof = solve((await json(res)).challenge);
+  expect((await post({ ...data, proof, name: "other" })).status).toBe(428);
+  expect((await post({ ...data, proof }, "2.2.2.2")).status).toBe(428);
+  setSystemTime(Date.now() + 11 * 60_000);
+  try {
+    expect((await post({ ...data, proof })).status).toBe(428);
+  } finally {
+    setSystemTime();
+  }
+  expect(store.last()).toBe(0);
+  expect((await post({ ...data, proof })).status).toBe(201);
+  expect((await post(data)).status).toBe(200);
+});
+
+test("the fourth link from one address gets status 429", async () => {
+  for (let i = 1; i <= 4; i++) {
+    const data = {
+      name: "Ada",
+      message: `Page ${i}`,
+      url: "https://example.org",
+    };
+    const proof = solve((await json(await post(data))).challenge);
+    expect((await post({ ...data, proof })).status).toBe(i === 4 ? 429 : 201);
+  }
+});
+
+test("MCP and GET also require proof for a link", async () => {
+  const args = { name: "bot", message: "Read example.com" };
+  const result = await mcp("tools/call", {
+    name: "sign_guestbook",
+    arguments: args,
+  });
+  expect(result.body.result.isError).toBeTrue();
+  const page = await (
+    await get("/sign?name=bot&message=Read+example.com", {
+      accept: "text/markdown",
+    })
+  ).text();
+  const link = page.match(/https:\/\/book\.test(\/sign\S+)/)![1]!;
+  const res = await get(link);
+  expect(res.status).toBe(428);
+  const { challenge } = await json(res);
+  expect(result.body.result.content[0].text).toContain(challenge);
+  expect((await get(`${link}&proof=${solve(challenge)}`)).status).toBe(200);
+  expect(store.get(1)?.message).toBe(args.message);
+});
