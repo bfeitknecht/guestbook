@@ -46,22 +46,32 @@ The knot is `origin`: `git@knot.0xbf.ch:0xbf.ch/guestbook`. On every push the sp
 branches and tags to the mirror `github.com/bfeitknecht/guestbook`. Never push to the mirror.
 
 The tag builds `ghcr.io/bfeitknecht/guestbook` in GitHub Actions on the mirror. The site is a whim: a Knative
-service in the `whimsy` namespace that scales to zero. Its entries are on the volume `guestbook-data`. There is no
-backup.
+service in the `whimsy` namespace that scales to zero. The `whimsy-data` policy mounts the `guestbook` folder
+of the shared volume at `/data` on rbpi. There is no backup. Use an image with arm64 support.
 
 ```nu
-r#'{"apiVersion":"v1","kind":"PersistentVolumeClaim","metadata":{"name":"guestbook-data","namespace":"whimsy"},
-"spec":{"accessModes":["ReadWriteOnce"],"storageClassName":"local-path-nvme","resources":{"requests":{"storage":"5Gi"}}}}'# | kubectl create -f -
-(kn service create guestbook -n whimsy --image ghcr.io/bfeitknecht/guestbook:v0.1.1 --port 8080
-  --mount /data=pvc:guestbook-data --node-selector kubernetes.io/hostname=rbpi --scale-max 1 --timeout 600
+kubectl get mutatingadmissionpolicy,mutatingadmissionpolicybinding | find whimsy-data
+kubectl get pvc whimsy-data -n whimsy
+# For a new site only:
+(kn service create guestbook -n whimsy --image ghcr.io/bfeitknecht/guestbook:v0.1.5 --port 8080
+  --label data=true --timeout 600
   --request cpu=10m,memory=64Mi --limit memory=256Mi)
-kn service update guestbook -n whimsy --image ghcr.io/bfeitknecht/guestbook:v0.1.2   # a new version
-kn service delete guestbook -n whimsy                                                # offline, keeps the entries
-kubectl delete pvc guestbook-data -n whimsy                                          # deletes the entries
+# For a later release, set $image to its full image address:
+kn service update guestbook -n whimsy --image $image
 ```
 
-Keep `--scale-max 1`: the open lines and the limits live in one process. The server trusts `X-Real-Ip`, which
-Traefik sets.
+For the first switch from `guestbook-files`, check the policy, its binding and the claim first.
+Stop writes. Check that the target folder is empty. Copy the database and its SQLite side files together.
+Compare both copies before you continue. Keep the old claim until the owner checks the entries.
+For an approved reset, create a fresh database in the empty folder instead. Add entry 1 before you allow public writes.
+
+```nu
+kn service update guestbook -n whimsy --mount /data- --label data=true --image $image
+```
+
+Check the claim name, the `guestbook` subpath and the limit of one replica on the new revision.
+Check the entries before you allow writes. Never delete the shared claim.
+The server trusts `X-Real-Ip`, which Traefik sets.
 
 ## License
 
