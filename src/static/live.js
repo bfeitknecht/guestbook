@@ -37,6 +37,13 @@ line.addEventListener("message", ({ data }) => {
 addEventListener("pagehide", () => line.close());
 addEventListener("pageshow", ({ persisted }) => persisted && location.reload());
 
+// Keep the links, HTML controls and text selection independent of the row.
+document.querySelector(".wall")?.addEventListener("click", (event) => {
+  if (event.target.closest("a, details.html") || !getSelection().isCollapsed)
+    return;
+  event.target.closest("article")?.querySelector(".meta > a")?.click();
+});
+
 // Open or close the replies of all threads.
 const unfold = document.querySelector("#unfold");
 const folds = [...document.querySelectorAll(".wall .replies")];

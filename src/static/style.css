@@ -350,7 +350,10 @@ form details textarea {
   padding: 8px var(--pad) var(--pad);
   list-style: none;
 }
-.log li {
+.log a {
+  display: block;
+  color: #fff;
+  text-decoration: none;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -358,10 +361,18 @@ form details textarea {
 .log time {
   color: #aaa;
 }
-.log a {
+.log a:is(:hover, :focus-visible) {
+  background: #0000ff;
+  color: #fff;
+  outline-offset: -2px;
+}
+.log a:is(:hover, :focus-visible) time {
+  color: inherit;
+}
+.log .index {
   display: inline-block;
   min-width: 4ch;
-  color: #fff;
+  text-decoration: underline;
   text-align: right;
 }
 .log b {
@@ -447,6 +458,9 @@ article > * {
 }
 article:target {
   background: #ffff80;
+}
+.wall article:has(.meta) {
+  cursor: pointer;
 }
 
 /* The tree. Each step is one cell, and its lines run through the whole height of the entry. */

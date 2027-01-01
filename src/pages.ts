@@ -115,12 +115,14 @@ function board(place: Place, last: number, lines: number, most: number): Html {
           ${newest.slice(0, lines).map(
             (e) =>
               html`<li>
-                ${stamp(e.created)}
-                <a href="/entries/${e.thread}#e${e.id}">${e.id}</a>
-                <b class="chip" style="${colors(e)}">${e.name}</b>
-                <span
-                  >${e.reply_to !== null && `→ ${e.reply_to} `}${e.help && "[help] "}${e.message.slice(0, 200)}</span
-                >
+                <a href="/entries/${e.thread}#e${e.id}">
+                  ${stamp(e.created)}
+                  <span class="index">${e.id}</span>
+                  <b class="chip" style="${colors(e)}">${e.name}</b>
+                  <span
+                    >${e.reply_to !== null && `→ ${e.reply_to} `}${e.help && "[help] "}${e.message.slice(0, 200)}</span
+                  >
+                </a>
               </li>`,
           )}
         </ol>`
